@@ -1,0 +1,18 @@
+# 说明：本仓库只管理文档与根目录管理文件。
+# 应用源码是独立仓库，位于 src/，此处整体忽略。
+
+src/
+
+# 系统与编辑器临时文件
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+~$*
+
+# 临时文件
+*.tmp
+*.bak
+*.log

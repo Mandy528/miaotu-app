@@ -10,7 +10,7 @@
 | `docs/Spec/` | 每次开发任务的 SPEC（需求规格说明书） |
 | [docs/工程规则.md](docs/工程规则.md) | 工程规则的唯一正文 |
 | `src/` | 应用源码，独立的 Git 仓库（主分支 `main`） |
-| 根目录 `.git/` | 文档仓库（主分支 `main`），管理 `README.md`、`AGENTS.md` 与 `docs/` |
+| 根目录 `.git/` | 文档仓库（本地 `main` → 远端 `docs` 分支），管理 `README.md`、`AGENTS.md` 与 `docs/` |
 | [AGENTS.md](AGENTS.md) | AI 开始工作时的阅读入口 |
 
 ## 文档入口
@@ -25,10 +25,10 @@
 - 已建立目录结构、文档入口与工程规则。
 - 产品细节仍在讨论中，事实文档随讨论结果逐步补充。
 - `src/` 已初始化为独立 Git 仓库（`main` 分支），已配置远端 `https://github.com/Mandy528/miaotu-app.git` 并完成首次同步；技术方案尚未确定，暂无源码。
-- 根目录已初始化为独立文档仓库（`main` 分支），管理 `README.md`、`AGENTS.md` 与 `docs/`；尚未配置远端。
+- 根目录已初始化为独立文档仓库（本地 `main` 分支），管理 `README.md`、`AGENTS.md` 与 `docs/`；远端同为 `https://github.com/Mandy528/miaotu-app.git`，推送到 `docs` 分支。
 
 ## 版本管理说明
 
-- `src/` 的提交与远端同步只覆盖该仓库内的文件。
-- `docs/` 与根目录管理文件由根目录的独立 Git 仓库管理，`src/` 在该仓库中被忽略。
-- 根目录文档仓库的远端地址待提供。
+- `src/` 的提交与远端同步只覆盖该仓库内的文件，远端分支为 `main`。
+- `docs/` 与根目录管理文件由根目录的独立 Git 仓库管理，`src/` 在该仓库中被忽略，远端分支为 `docs`。
+- 两个本地仓库指向同一个远端仓库的不同分支：源码 `main`、文档 `docs`，互不覆盖。

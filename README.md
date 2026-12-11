@@ -9,6 +9,7 @@
 | `docs/facts/` | 产品唯一事实文档：只保存已经确认的产品信息 |
 | `docs/Spec/` | 每次开发任务的 SPEC（需求规格说明书） |
 | [docs/工程规则.md](docs/工程规则.md) | 工程规则的唯一正文 |
+| [DESIGN.md](DESIGN.md) | 界面设计唯一标准：颜色、字体、组件、页面骨架、IP 与动效 |
 | `src/` | 应用源码，独立的 Git 仓库（主分支 `main`） |
 | 根目录 `.git/` | 文档仓库（本地 `main` → 远端 `docs` 分支），管理 `README.md`、`AGENTS.md` 与 `docs/` |
 | [AGENTS.md](AGENTS.md) | AI 开始工作时的阅读入口 |
@@ -17,6 +18,7 @@
 
 - 产品是什么、怎么用、有哪些规则：见 `docs/facts/` 下对应主题的事实文档。
 - 工程上怎么协作、分支与验收怎么做：见 [docs/工程规则.md](docs/工程规则.md)，其他文件只引用、不复制。
+- 界面长什么样、用什么颜色字体组件：见 [DESIGN.md](DESIGN.md)。
 - 本次要开发什么：见 `docs/Spec/` 下对应任务的 SPEC。
 - AI 工作流入口：见 [AGENTS.md](AGENTS.md)。
 

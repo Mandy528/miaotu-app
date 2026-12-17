@@ -69,6 +69,7 @@ class AppToastHost extends ConsumerWidget {
                     message,
                     style: AppTextStyles.auxiliary.copyWith(
                       color: AppColors.bg,
+                      fontFamily: AppTextStyles.fontFamily,
                     ),
                   ),
                 ),

@@ -241,7 +241,7 @@
 | 图标 | Lucide（MIT） | Flutter 侧引入 Lucide 图标包；只用线性风格一套 |
 | 基础控件 | Flutter Material 组件 | 作为实现基座，统一封装在 `src/lib/core/ui/` |
 | 路由 / 状态 | go_router / Riverpod | 见 [技术方案](docs/facts/technical-solution.md) |
-| IP 素材 | 用户提供的 4 视图 | 需导出透明 PNG 各尺寸（空状态 120 / 头像 56 / 我的 72） |
+| IP 素材 | [用户提供的 4 视图](docs/assets/miaotu-ip-four-views.jpg) | 需导出透明 PNG 各尺寸（空状态 120 / 头像 56 / 我的 72） |
 
 ## 11. 使用规则清单（必须遵守）
 

@@ -34,8 +34,9 @@
 
 ## M1　工程底座
 
+- **版本号**：0.1.0（2026-12-13 确认）。
 - **阶段目标**：App 能在 Android 上运行；5 Tab 导航可用；本地 SQLite（6 表）初始化成功；「我的」页可保存并持久化 AI 配置（Key 加密）；AI 客户端具备 Mock 模式、可返回结构化 JSON。
-- **包含范围**：F-014 导航骨架、F-015 持久化基础设施、F-024 AI 配置；`core`（db / network / storage / router / models / utils）；Flutter 工程初始化。页面 P-01 / P-13 出骨架，其余页面占位。
+- **包含范围**：F-014 导航骨架、F-015 持久化基础设施、F-024 AI 配置；`core`（db / network / storage / router / models / utils）；Flutter 工程初始化。页面 P-01 / P-13 出骨架并按已确认原型展示静态 IP 形象，其余页面占位；完整 IP 能力接入仍归后续 US-013。
 - **前置条件**：① 本机安装 Flutter SDK + Android 工具链；② 从 `src/main` 基线创建任务分支（按 [工程规则.md](../工程规则.md)）。
 - **交付结果**：可运行 App；5 Tab 切换；6 表建表迁移；AI 配置读写（加密）；Mock AI 返回合法 qa / plan JSON；基础单元测试。
 - **完成条件**：

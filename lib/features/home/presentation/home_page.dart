@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/ui/app_card.dart';
@@ -7,13 +8,19 @@ import '../../../core/ui/app_primary_button.dart';
 import '../../../core/ui/app_progress_bar.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../../../core/utils/date_format.dart';
+import '../../plan/application/plan_controller.dart';
+import '../../plan/domain/checkin_status.dart';
+import '../../plan/domain/plan_models.dart';
+import '../../plan/presentation/widgets/checkin_status_selector.dart';
 
-/// P-01 首页（SPEC 5）：问候 → 今日进度 → 今日任务空状态 → 悬浮答疑按钮。
-class HomePage extends StatelessWidget {
+/// P-01 首页（SPEC M2 2.2）：问候 → 今日进度 → 今日任务三态打卡 → 悬浮答疑按钮。
+class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final PlanState state = ref.watch(planControllerProvider);
+
     return Stack(
       children: <Widget>[
         SafeArea(
@@ -35,11 +42,22 @@ class HomePage extends StatelessWidget {
                   style: AppTextStyles.auxiliaryTertiary,
                 ),
                 const SizedBox(height: 24),
-                const _TodayProgress(),
+                _TodayProgress(state: state),
                 const SizedBox(height: 32),
                 const Text('今日任务', style: AppTextStyles.sectionTitle),
                 const SizedBox(height: 12),
-                const _TodayTasksEmptyCard(),
+                if (state.loading)
+                  const SizedBox.shrink()
+                else if (!state.hasPlan)
+                  const _TodayTasksEmptyCard()
+                else if (state.todayTasks.isEmpty)
+                  const _NoTodayTasksCard()
+                else
+                  for (final PlanTaskEntry task
+                      in state.todayTasks) ...<Widget>[
+                    _TodayTaskCard(task: task),
+                    const SizedBox(height: 12),
+                  ],
               ],
             ),
           ),
@@ -55,7 +73,9 @@ class HomePage extends StatelessWidget {
 }
 
 class _TodayProgress extends StatelessWidget {
-  const _TodayProgress();
+  const _TodayProgress({required this.state});
+
+  final PlanState state;
 
   @override
   Widget build(BuildContext context) {
@@ -65,12 +85,43 @@ class _TodayProgress extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
             Text('今日进度', style: AppTextStyles.bodyMedium),
-            Text('0 / 0', style: AppTextStyles.auxiliary),
+            Text(
+              '${state.todayDone} / ${state.todayTotal}',
+              style: AppTextStyles.auxiliary,
+            ),
           ],
         ),
         const SizedBox(height: 12),
-        const AppProgressBar(value: 0),
+        AppProgressBar(value: state.todayProgress),
       ],
+    );
+  }
+}
+
+class _TodayTaskCard extends ConsumerWidget {
+  const _TodayTaskCard({required this.task});
+
+  final PlanTaskEntry task;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(task.title, style: AppTextStyles.bodyMedium),
+          const SizedBox(height: 12),
+          CheckinStatusSelector(
+            taskId: task.id,
+            status: task.status,
+            onChanged: (CheckinStatus status) {
+              ref
+                  .read(planControllerProvider.notifier)
+                  .setCheckin(task: task, status: status);
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -97,7 +148,18 @@ class _TodayTasksEmptyCard extends StatelessWidget {
   }
 }
 
-/// DESIGN.md 6.16 首页悬浮答疑按钮：56 全圆、IP 肩部头像、shadow-fab。
+class _NoTodayTasksCard extends StatelessWidget {
+  const _NoTodayTasksCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Center(child: Text('今天还没有任务', style: AppTextStyles.bodyMedium)),
+    );
+  }
+}
+
+/// DESIGN.md 6.16 首页悬浮答疑按钮：56 全圆、紧凑头像切图、shadow-fab。
 class _QaFloatingButton extends StatefulWidget {
   const _QaFloatingButton();
 
@@ -156,7 +218,7 @@ class _QaFloatingButtonState extends State<_QaFloatingButton>
             ),
             child: ClipOval(
               child: const AppIpImage(
-                variant: AppIpVariant.shoulder,
+                variant: AppIpVariant.avatar,
                 size: 56,
                 fit: BoxFit.cover,
               ),

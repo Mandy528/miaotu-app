@@ -45,9 +45,15 @@ class MockAiResponses {
 
 /// 开发期 Mock AI：返回合法结构化 JSON 并走真实解析链路。
 class MockAiClient implements AiClient {
-  const MockAiClient({this.responses = const MockAiResponses()});
+  const MockAiClient({
+    this.responses = const MockAiResponses(),
+    this.latency = const Duration(milliseconds: 300),
+  });
 
   final MockAiResponses responses;
+
+  /// 模拟一次网络往返，让 P-09 生成中状态在真机上可见。
+  final Duration latency;
 
   @override
   Future<QaAnswer> answerQuestion(String question) async {
@@ -59,6 +65,9 @@ class MockAiClient implements AiClient {
     required String examContent,
     required String ddl,
   }) async {
+    if (latency > Duration.zero) {
+      await Future<void>.delayed(latency);
+    }
     return AiResponseParser.parsePlan(responses.plan);
   }
 }

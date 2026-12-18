@@ -4,14 +4,19 @@ import '../core/ui/design_tokens.dart';
 
 /// 全局主题：固定浅色，单一字族，Material 仅作实现基座。
 ThemeData buildAppTheme() {
+  // 显式传入 textTheme 会跳过 ThemeData(fontFamily) 的字体应用，
+  // 因此先把字族应用到排版，再清零字距（P1-1 / P3-3）。
+  final TextTheme textTheme = _zeroLetterSpacing(
+    Typography.material2021().black.apply(fontFamily: AppTextStyles.fontFamily),
+  );
+
   return ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
     fontFamily: AppTextStyles.fontFamily,
     scaffoldBackgroundColor: AppColors.bg,
     splashFactory: NoSplash.splashFactory,
-    // 全站字距 0：Material 默认排版带字距，这里统一清零（P3-3）。
-    textTheme: _zeroLetterSpacing(Typography.material2021().black),
+    textTheme: textTheme,
     colorScheme: const ColorScheme.light(
       primary: AppColors.primary,
       onPrimary: AppColors.textPrimary,

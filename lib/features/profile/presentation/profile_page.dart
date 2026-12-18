@@ -141,7 +141,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           title: '关于喵途',
                           meta: '0.1.0',
                         ),
-                        Container(height: 1, color: AppColors.divider),
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            left: AppSpacing.page,
+                          ),
+                          child: Container(
+                            height: 1,
+                            color: AppColors.divider,
+                          ),
+                        ),
                         const _InfoRow(
                           icon: LucideIcons.database,
                           title: '数据说明',

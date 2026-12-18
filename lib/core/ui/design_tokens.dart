@@ -1,0 +1,107 @@
+import 'package:flutter/widgets.dart';
+
+/// DESIGN.md 3.1 UI 色板：只允许从这里取色。
+abstract final class AppColors {
+  static const Color primary = Color(0xFFA8C0DC);
+  static const Color primaryDeep = Color(0xFF5F7FA8);
+  static const Color primarySoft = Color(0xFFEDF2F9);
+  static const Color textPrimary = Color(0xFF1F2328);
+  static const Color textSecondary = Color(0xFF5C6672);
+  static const Color textTertiary = Color(0xFF98A2AE);
+  static const Color divider = Color(0xFFECEEF1);
+  static const Color bg = Color(0xFFFFFFFF);
+  static const Color bgGroup = Color(0xFFF7F8FA);
+  static const Color success = Color(0xFF4C9A6A);
+  static const Color warning = Color(0xFFBF8A3C);
+  static const Color error = Color(0xFFC25B52);
+
+  /// DESIGN.md 6.12 Toast 底色：text-primary 90% 不透明。
+  static const Color toastBackground = Color(0xE61F2328);
+}
+
+/// DESIGN.md 3.2 阴影。
+abstract final class AppShadows {
+  static const List<BoxShadow> card = <BoxShadow>[
+    BoxShadow(color: Color(0x0F1F2328), offset: Offset(0, 2), blurRadius: 8),
+  ];
+
+  static const List<BoxShadow> fab = <BoxShadow>[
+    BoxShadow(color: Color(0x80A8C0DC), offset: Offset(0, 4), blurRadius: 12),
+  ];
+}
+
+/// DESIGN.md 4 字体与排版：只用 6 级字号。
+abstract final class AppTextStyles {
+  static const String fontFamily = 'HarmonyOS Sans SC';
+
+  static const TextStyle pageTitle = TextStyle(
+    fontSize: 28,
+    fontWeight: FontWeight.w700,
+    height: 1.3,
+    color: AppColors.textPrimary,
+  );
+
+  static const TextStyle sectionTitle = TextStyle(
+    fontSize: 22,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
+    color: AppColors.textPrimary,
+  );
+
+  static const TextStyle navEmphasis = TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.w500,
+    height: 1.4,
+    color: AppColors.textPrimary,
+  );
+
+  static const TextStyle body = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w400,
+    height: 1.5,
+    color: AppColors.textPrimary,
+  );
+
+  static const TextStyle bodyMedium = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    height: 1.5,
+    color: AppColors.textPrimary,
+  );
+
+  static const TextStyle auxiliary = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+    height: 1.5,
+    color: AppColors.textSecondary,
+  );
+
+  static const TextStyle auxiliaryTertiary = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+    height: 1.5,
+    color: AppColors.textTertiary,
+  );
+
+  static const TextStyle caption = TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w500,
+    height: 1.4,
+  );
+}
+
+/// DESIGN.md 5 间距与圆角。
+abstract final class AppSpacing {
+  static const double page = 16;
+  static const double card = 16;
+  static const double section = 24;
+  static const double fieldGap = 12;
+}
+
+abstract final class AppRadius {
+  static const double card = 16;
+  static const double control = 12;
+  static const double tag = 8;
+  static const double statusTag = 6;
+  static const double sheetTop = 20;
+}

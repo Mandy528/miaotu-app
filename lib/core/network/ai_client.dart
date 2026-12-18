@@ -40,7 +40,7 @@ class MockAiResponses {
       "name": "基础巩固",
       "tasks": [
         {"date": "$day0", "title": "背单词 Unit 1–2"},
-        {"date": "$day0", "title": "阅读真题 2018 Text 1"},
+        {"date": "$day0", "title": "阅读真题 ${base.year - 1} Text 1"},
         {"date": "$day1", "title": "翻译真题 2 篇"}
       ]
     }

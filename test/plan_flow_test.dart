@@ -572,6 +572,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('计划详情'), findsOneWidget);
+    // 顶部导航需占满整行：标题居中且不与右侧「重新生成」重叠。
+    final Rect titleRect = tester.getRect(find.text('计划详情'));
+    final Rect actionRect = tester.getRect(find.text('重新生成'));
+    expect(titleRect.overlaps(actionRect), isFalse);
+    expect(titleRect.center.dx, closeTo(195, 1));
     expect(find.text('考研英语一'), findsOneWidget);
     expect(find.text('第 1 阶段 · 打基础'), findsOneWidget);
     expect(find.text('今天任务 A'), findsOneWidget);
@@ -599,6 +604,8 @@ void main() {
     final String today = AppDate.today();
     expect(dates.where((String date) => date == today).length, 2);
     expect(dates.every((String date) => date.compareTo(today) >= 0), isTrue);
+    // 样本内容跟随当前年份，避免出现多年前的真题。
+    expect(MockAiResponses().plan, contains('阅读真题 ${DateTime.now().year - 1}'));
   });
 
   test('AC-19 全站字距为 0', () {

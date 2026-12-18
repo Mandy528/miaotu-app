@@ -16,11 +16,22 @@ class AppTopNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 56,
+      // 放在 Column 里时默认会收缩到标题宽度，导致左右按钮与标题重叠。
+      width: double.infinity,
       color: AppColors.bg,
       child: Stack(
         alignment: Alignment.center,
         children: <Widget>[
-          Text(title, style: AppTextStyles.navEmphasis),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 88),
+            child: Text(
+              title,
+              style: AppTextStyles.navEmphasis,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
+          ),
           if (onBack != null)
             Positioned(
               left: 0,

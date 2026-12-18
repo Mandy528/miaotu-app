@@ -1,3 +1,4 @@
+import '../utils/date_format.dart';
 import 'ai_models.dart';
 import 'ai_response_parser.dart';
 
@@ -13,7 +14,8 @@ abstract interface class AiClient {
 
 /// Mock 返回的原始 JSON 文本，字段以技术方案契约为准。
 class MockAiResponses {
-  const MockAiResponses({this.qa = defaultQaJson, this.plan = defaultPlanJson});
+  MockAiResponses({this.qa = defaultQaJson, String? plan})
+    : plan = plan ?? buildDefaultPlanJson();
 
   static const String defaultQaJson = '''
 {
@@ -25,19 +27,27 @@ class MockAiResponses {
 }
 ''';
 
-  static const String defaultPlanJson = '''
+  /// 默认计划样本按当前本地日期生成：真机生成→采纳后首页立刻有今日任务，
+  /// 避免固定日期过期导致 AC-10～AC-12 无法演示（P2-2）。
+  static String buildDefaultPlanJson({DateTime? today}) {
+    final DateTime base = today ?? DateTime.now();
+    final String day0 = AppDate.iso(base);
+    final String day1 = AppDate.iso(base.add(const Duration(days: 1)));
+    return '''
 {
   "phases": [
     {
       "name": "基础巩固",
       "tasks": [
-        {"date": "2026-12-15", "title": "复习第一章公式"},
-        {"date": "2026-12-16", "title": "完成第一章课后练习"}
+        {"date": "$day0", "title": "背单词 Unit 1–2"},
+        {"date": "$day0", "title": "阅读真题 2018 Text 1"},
+        {"date": "$day1", "title": "翻译真题 2 篇"}
       ]
     }
   ]
 }
 ''';
+  }
 
   final String qa;
   final String plan;
@@ -46,18 +56,21 @@ class MockAiResponses {
 /// 开发期 Mock AI：返回合法结构化 JSON 并走真实解析链路。
 class MockAiClient implements AiClient {
   const MockAiClient({
-    this.responses = const MockAiResponses(),
+    this.responses,
     this.latency = const Duration(milliseconds: 300),
   });
 
-  final MockAiResponses responses;
+  /// 未注入时在每次生成时取当前日期构造默认样本。
+  final MockAiResponses? responses;
+
+  MockAiResponses get _resolvedResponses => responses ?? MockAiResponses();
 
   /// 模拟一次网络往返，让 P-09 生成中状态在真机上可见。
   final Duration latency;
 
   @override
   Future<QaAnswer> answerQuestion(String question) async {
-    return AiResponseParser.parseQa(responses.qa);
+    return AiResponseParser.parseQa(_resolvedResponses.qa);
   }
 
   @override
@@ -68,6 +81,6 @@ class MockAiClient implements AiClient {
     if (latency > Duration.zero) {
       await Future<void>.delayed(latency);
     }
-    return AiResponseParser.parsePlan(responses.plan);
+    return AiResponseParser.parsePlan(_resolvedResponses.plan);
   }
 }

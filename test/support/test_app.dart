@@ -12,7 +12,7 @@ import 'fakes.dart';
 Future<AppDependencies> buildTestDependencies({
   FakeConfigStore? configStore,
   FakeSecureKeyStore? secureKeyStore,
-  MockAiResponses responses = const MockAiResponses(),
+  MockAiResponses? responses,
   AiClient? aiClient,
 }) async {
   return AppDependencies.initialize(
@@ -50,7 +50,7 @@ Future<AppDependencies> pumpApp(
   WidgetTester tester, {
   FakeConfigStore? configStore,
   FakeSecureKeyStore? secureKeyStore,
-  MockAiResponses responses = const MockAiResponses(),
+  MockAiResponses? responses,
   AiClient? aiClient,
 }) async {
   configureTestView(tester);

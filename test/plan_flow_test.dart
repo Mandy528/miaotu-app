@@ -586,6 +586,21 @@ void main() {
     expect(find.text('已有一份计划，采纳新计划后会覆盖它'), findsOneWidget);
   });
 
+  test('P2-2 默认 Mock 计划样本按今天生成', () {
+    final Map<String, Object?> json =
+        jsonDecode(MockAiResponses().plan) as Map<String, Object?>;
+    final List<Object?> phases = json['phases']! as List<Object?>;
+    final Map<String, Object?> phase = phases.first! as Map<String, Object?>;
+    final List<Object?> tasks = phase['tasks']! as List<Object?>;
+    final List<String> dates = <String>[
+      for (final Object? task in tasks)
+        (task! as Map<String, Object?>)['date']! as String,
+    ];
+    final String today = AppDate.today();
+    expect(dates.where((String date) => date == today).length, 2);
+    expect(dates.every((String date) => date.compareTo(today) >= 0), isTrue);
+  });
+
   test('AC-19 全站字距为 0', () {
     const List<TextStyle> styles = <TextStyle>[
       AppTextStyles.pageTitle,

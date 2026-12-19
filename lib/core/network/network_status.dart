@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/services.dart';
 
 /// 网络状态接缝（SPEC M4 4）：只由系统连接事件驱动，不做轮询猜测。
 abstract interface class NetworkStatusMonitor {
@@ -13,14 +13,14 @@ abstract interface class NetworkStatusMonitor {
   Future<void> dispose();
 }
 
-/// 生产实现：启动时读一次系统连接状态，之后只跟随系统连接事件。
-class ConnectivityNetworkStatusMonitor implements NetworkStatusMonitor {
-  ConnectivityNetworkStatusMonitor([Connectivity? connectivity])
-    : _connectivity = connectivity ?? Connectivity();
+/// 生产实现：启动时向系统读一次当前状态，之后只跟随系统连接事件。
+/// 没有引入第三方插件，走应用自己的平台通道（android/app MainActivity）。
+class PlatformChannelNetworkStatusMonitor implements NetworkStatusMonitor {
+  static const MethodChannel _methods = MethodChannel('miaotu/network');
+  static const EventChannel _events = EventChannel('miaotu/network_events');
 
-  final Connectivity _connectivity;
   final StreamController<bool> _changes = StreamController<bool>.broadcast();
-  StreamSubscription<List<ConnectivityResult>>? _subscription;
+  StreamSubscription<dynamic>? _subscription;
   bool _online = true;
 
   @override
@@ -34,23 +34,21 @@ class ConnectivityNetworkStatusMonitor implements NetworkStatusMonitor {
     if (_subscription != null) {
       return;
     }
-    _online = _resolve(await _connectivity.checkConnectivity());
-    _subscription = _connectivity.onConnectivityChanged.listen(_apply);
-  }
-
-  void _apply(List<ConnectivityResult> results) {
-    final bool online = _resolve(results);
-    if (online == _online) {
-      return;
+    try {
+      _online = await _methods.invokeMethod<bool>('current') ?? true;
+    } on PlatformException {
+      _online = true;
+    } on MissingPluginException {
+      _online = true;
     }
-    _online = online;
-    _changes.add(online);
-  }
-
-  /// 系统只报告连接方式：没有 none 即视为已连接。
-  static bool _resolve(List<ConnectivityResult> results) {
-    return results.any(
-      (ConnectivityResult result) => result != ConnectivityResult.none,
+    _subscription = _events.receiveBroadcastStream().listen(
+      (dynamic event) {
+        if (event is bool && event != _online) {
+          _online = event;
+          _changes.add(event);
+        }
+      },
+      onError: (Object _) {},
     );
   }
 

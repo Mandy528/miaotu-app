@@ -53,7 +53,7 @@ class AppDependencies {
       secureKeyStore: FlutterSecureKeyStore(const FlutterSecureStorage()),
       aiClient: const MockAiClient(),
       imagePicker: ImagePickerQuestionImagePicker(ImagePicker()),
-      networkStatus: ConnectivityNetworkStatusMonitor(),
+      networkStatus: PlatformChannelNetworkStatusMonitor(),
       tempImageStore: FileTempImageStore(),
     );
   }

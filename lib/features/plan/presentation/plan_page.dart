@@ -1,19 +1,139 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_card.dart';
+import '../../../core/ui/app_ip_image.dart';
+import '../../../core/ui/app_list_row.dart';
+import '../../../core/ui/app_primary_button.dart';
+import '../../../core/ui/app_progress_bar.dart';
 import '../../../core/ui/app_top_nav.dart';
+import '../../../core/ui/design_tokens.dart';
+import '../../../core/utils/date_format.dart';
+import '../application/plan_controller.dart';
+import '../domain/plan_models.dart';
 
-/// 计划占位页（M1 只显示标题，不含业务元素）。
-class PlanPage extends StatelessWidget {
+/// P-07 计划首页：无计划态（空状态 + 生成计划）与有计划态（概览 + 两个入口）。
+class PlanPage extends ConsumerWidget {
   const PlanPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const SafeArea(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final PlanState state = ref.watch(planControllerProvider);
+    final ActivePlan? plan = state.plan;
+
+    return SafeArea(
       bottom: false,
       child: Column(
         children: <Widget>[
-          AppTopNav(title: '计划'),
-          Expanded(child: SizedBox.shrink()),
+          const AppTopNav(title: '计划'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                8,
+                AppSpacing.page,
+                AppSpacing.section,
+              ),
+              children: <Widget>[
+                if (plan != null) ...<Widget>[
+                  _PlanOverviewCard(plan: plan, today: state.today),
+                  const SizedBox(height: AppSpacing.page),
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: <Widget>[
+                        AppListRow(
+                          title: '查看计划详情',
+                          onTap: () => context.push('/plan/detail'),
+                        ),
+                        AppListRow(
+                          title: '打卡记录',
+                          showDivider: false,
+                          onTap: () => context.push('/plan/records'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (!state.loading)
+                  const _PlanEmptyCard(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanEmptyCard extends StatelessWidget {
+  const _PlanEmptyCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.card,
+        vertical: 32,
+      ),
+      child: Column(
+        children: <Widget>[
+          const AppIpImage(variant: AppIpVariant.shoulder, size: 96),
+          const SizedBox(height: AppSpacing.page),
+          const Text('还没有学习计划', style: AppTextStyles.bodyMedium),
+          const SizedBox(height: 8),
+          const Text(
+            '告诉我考什么、什么时候考，我来排计划',
+            style: AppTextStyles.auxiliaryTertiary,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 24),
+          AppPrimaryButton(
+            label: '生成计划',
+            onPressed: () => context.push('/plan/new'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanOverviewCard extends StatelessWidget {
+  const _PlanOverviewCard({required this.plan, required this.today});
+
+  final ActivePlan plan;
+  final String today;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            plan.examContent,
+            style: AppTextStyles.cardTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${AppDate.monthDay(plan.ddl)} 截止 · '
+            '${AppDate.remainingLabel(plan.ddl, today)}',
+            style: AppTextStyles.auxiliary,
+          ),
+          const SizedBox(height: AppSpacing.page),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: <Widget>[
+              Text('${plan.doneCount}', style: AppTextStyles.metric),
+              const SizedBox(width: 4),
+              Text('/ ${plan.totalCount} 项已完成', style: AppTextStyles.auxiliary),
+            ],
+          ),
+          const SizedBox(height: 8),
+          AppProgressBar(value: plan.progress),
         ],
       ),
     );

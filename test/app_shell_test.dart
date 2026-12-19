@@ -49,13 +49,12 @@ void main() {
     }
   });
 
-  testWidgets('AC-03 三个占位页只有标题，没有业务元素', (WidgetTester tester) async {
+  testWidgets('AC-03 答疑与错题库仍是占位页，只有标题', (WidgetTester tester) async {
     await pumpApp(tester);
 
     final Map<String, Type> pages = <String, Type>{
       '答疑': QaPage,
       '错题库': WrongBookPage,
-      '计划': PlanPage,
     };
 
     for (final MapEntry<String, Type> entry in pages.entries) {
@@ -139,14 +138,12 @@ void main() {
         .widgetList<AppIpImage>(find.byType(AppIpImage))
         .toList();
     expect(
-      images.map((AppIpImage image) => image.size),
-      containsAll(<double>[120, 56]),
+      images.firstWhere((AppIpImage image) => image.size == 120).variant,
+      AppIpVariant.shoulder,
     );
     expect(
-      images.every(
-        (AppIpImage image) => image.variant == AppIpVariant.shoulder,
-      ),
-      isTrue,
+      images.firstWhere((AppIpImage image) => image.size == 56).variant,
+      AppIpVariant.avatar,
     );
 
     // 悬浮按钮：56、距右 16、距底部 Tab 上 16。

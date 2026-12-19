@@ -3,11 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/ui/app_bottom_nav.dart';
-import '../core/ui/app_toast.dart';
 import '../core/ui/design_tokens.dart';
+import '../features/plan/application/plan_controller.dart';
 
-/// 底部导航外壳：页面切换淡入 + 4px 上移、200 ms easeOut；
-/// Toast 固定显示在底部 Tab 上方 16。
+/// 底部导航外壳：页面切换淡入 + 4px 上移、200 ms easeOut。
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
@@ -18,12 +17,26 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _transition = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 200),
     value: 1,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // 跨零点回到前台时重算「今天」，首页与计划进度随之更新。
+      ref.read(planControllerProvider.notifier).syncToday();
+    }
+  }
 
   @override
   void didUpdateWidget(covariant AppShell oldWidget) {
@@ -43,51 +56,39 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _transition.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final double safeBottom = MediaQuery.paddingOf(context).bottom;
-
-    return Stack(
-      children: <Widget>[
-        Scaffold(
-          backgroundColor: AppColors.bg,
-          body: AnimatedBuilder(
-            animation: _transition,
-            builder: (BuildContext context, Widget? child) {
-              final double progress = Curves.easeOut.transform(
-                _transition.value,
-              );
-              return Opacity(
-                opacity: progress,
-                child: Transform.translate(
-                  offset: Offset(0, 4 * (1 - progress)),
-                  child: child,
-                ),
-              );
-            },
-            child: widget.navigationShell,
-          ),
-          bottomNavigationBar: AppBottomNav(
-            currentIndex: widget.navigationShell.currentIndex,
-            onTap: (int index) {
-              widget.navigationShell.goBranch(
-                index,
-                initialLocation: index == widget.navigationShell.currentIndex,
-              );
-            },
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 56 + safeBottom + AppSpacing.page,
-          child: const AppToastHost(),
-        ),
-      ],
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      body: AnimatedBuilder(
+        animation: _transition,
+        builder: (BuildContext context, Widget? child) {
+          final double progress = Curves.easeOut.transform(_transition.value);
+          return Opacity(
+            opacity: progress,
+            child: Transform.translate(
+              offset: Offset(0, 4 * (1 - progress)),
+              child: child,
+            ),
+          );
+        },
+        child: widget.navigationShell,
+      ),
+      bottomNavigationBar: AppBottomNav(
+        currentIndex: widget.navigationShell.currentIndex,
+        onTap: (int index) {
+          ref.read(planControllerProvider.notifier).syncToday();
+          widget.navigationShell.goBranch(
+            index,
+            initialLocation: index == widget.navigationShell.currentIndex,
+          );
+        },
+      ),
     );
   }
 }

@@ -1,27 +1,40 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/home/presentation/home_page.dart';
+import '../features/plan/presentation/checkin_records_page.dart';
+import '../features/plan/presentation/plan_detail_page.dart';
+import '../features/plan/presentation/plan_generating_page.dart';
+import '../features/plan/presentation/plan_input_page.dart';
 import '../features/plan/presentation/plan_page.dart';
+import '../features/plan/presentation/plan_preview_page.dart';
 import '../features/profile/presentation/profile_page.dart';
 import '../features/qa/presentation/qa_page.dart';
 import '../features/wrong_book/presentation/wrong_book_page.dart';
 import 'app_shell.dart';
 
-/// 底部 5 Tab 的路由骨架（SPEC 4.1）。
-GoRouter createAppRouter() {
+/// 底部 5 Tab 的路由骨架（SPEC M2 2.2）。
+/// 生成中、预览、详情、记录为全屏流程页，不显示底部 Tab。
+GoRouter createAppRouter({GlobalKey<NavigatorState>? rootNavigatorKey}) {
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/home',
     routes: <RouteBase>[
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) {
-          return AppShell(navigationShell: navigationShell);
-        },
+        builder:
+            (
+              BuildContext context,
+              GoRouterState state,
+              StatefulNavigationShell navigationShell,
+            ) {
+              return AppShell(navigationShell: navigationShell);
+            },
         branches: <StatefulShellBranch>[
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
                 path: '/home',
-                pageBuilder: (context, state) =>
+                pageBuilder: (BuildContext context, GoRouterState state) =>
                     const NoTransitionPage<void>(child: HomePage()),
               ),
             ],
@@ -30,7 +43,7 @@ GoRouter createAppRouter() {
             routes: <RouteBase>[
               GoRoute(
                 path: '/qa',
-                pageBuilder: (context, state) =>
+                pageBuilder: (BuildContext context, GoRouterState state) =>
                     const NoTransitionPage<void>(child: QaPage()),
               ),
             ],
@@ -39,7 +52,7 @@ GoRouter createAppRouter() {
             routes: <RouteBase>[
               GoRoute(
                 path: '/wrong-book',
-                pageBuilder: (context, state) =>
+                pageBuilder: (BuildContext context, GoRouterState state) =>
                     const NoTransitionPage<void>(child: WrongBookPage()),
               ),
             ],
@@ -48,8 +61,15 @@ GoRouter createAppRouter() {
             routes: <RouteBase>[
               GoRoute(
                 path: '/plan',
-                pageBuilder: (context, state) =>
+                pageBuilder: (BuildContext context, GoRouterState state) =>
                     const NoTransitionPage<void>(child: PlanPage()),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'new',
+                    pageBuilder: (BuildContext context, GoRouterState state) =>
+                        const MaterialPage<void>(child: PlanInputPage()),
+                  ),
+                ],
               ),
             ],
           ),
@@ -57,12 +77,36 @@ GoRouter createAppRouter() {
             routes: <RouteBase>[
               GoRoute(
                 path: '/profile',
-                pageBuilder: (context, state) =>
+                pageBuilder: (BuildContext context, GoRouterState state) =>
                     const NoTransitionPage<void>(child: ProfilePage()),
               ),
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/plan/generating',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            const MaterialPage<void>(child: PlanGeneratingPage()),
+      ),
+      GoRoute(
+        path: '/plan/preview',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            const MaterialPage<void>(child: PlanPreviewPage()),
+      ),
+      GoRoute(
+        path: '/plan/detail',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            const MaterialPage<void>(child: PlanDetailPage()),
+      ),
+      GoRoute(
+        path: '/plan/records',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            const MaterialPage<void>(child: CheckinRecordsPage()),
       ),
     ],
   );

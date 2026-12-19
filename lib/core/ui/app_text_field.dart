@@ -15,6 +15,10 @@ class AppTextField extends StatelessWidget {
     this.keyboardType,
     this.textInputAction,
     this.onChanged,
+    this.minLines,
+    this.maxLines = 1,
+    this.height,
+    this.textAlignVertical,
   });
 
   final String label;
@@ -26,50 +30,59 @@ class AppTextField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
 
+  /// 多行变体：不限行数时配合 [height] 固定高度（考试内容 96，SPEC M2 2.2 P-08）。
+  final int? minLines;
+  final int? maxLines;
+  final double? height;
+  final TextAlignVertical? textAlignVertical;
+
   @override
   Widget build(BuildContext context) {
     final bool hasError = errorText != null;
     final Color borderColor = hasError ? AppColors.error : AppColors.divider;
+
+    final Widget field = TextField(
+      controller: controller,
+      obscureText: obscureText,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      onChanged: onChanged,
+      minLines: minLines,
+      maxLines: maxLines,
+      textAlignVertical: textAlignVertical,
+      cursorColor: AppColors.primaryDeep,
+      style: AppTextStyles.body,
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: AppTextStyles.body.copyWith(color: AppColors.textTertiary),
+        filled: true,
+        fillColor: AppColors.bg,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+        constraints: const BoxConstraints(minHeight: 44),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          borderSide: BorderSide(color: borderColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          borderSide: BorderSide(
+            color: hasError ? AppColors.error : AppColors.primary,
+            width: 1.5,
+          ),
+        ),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(label, style: AppTextStyles.auxiliary),
         const SizedBox(height: 8),
-        TextField(
-          controller: controller,
-          obscureText: obscureText,
-          keyboardType: keyboardType,
-          textInputAction: textInputAction,
-          onChanged: onChanged,
-          cursorColor: AppColors.primaryDeep,
-          style: AppTextStyles.body,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: AppTextStyles.body.copyWith(
-              color: AppColors.textTertiary,
-            ),
-            filled: true,
-            fillColor: AppColors.bg,
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
-            constraints: const BoxConstraints(minHeight: 44),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              borderSide: BorderSide(color: borderColor),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              borderSide: BorderSide(
-                color: hasError ? AppColors.error : AppColors.primary,
-                width: 1.5,
-              ),
-            ),
-          ),
-        ),
+        if (height != null) SizedBox(height: height, child: field) else field,
         if (hasError) ...<Widget>[
           const SizedBox(height: 8),
           Text(

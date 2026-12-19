@@ -38,6 +38,7 @@ abstract final class AiResponseParser {
         for (int i = 0; i < phasesValue.length; i++)
           _parsePhase(phasesValue[i], 'phases[$i]'),
       ],
+      rawJson: raw,
     );
   }
 

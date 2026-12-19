@@ -12,16 +12,20 @@ import 'fakes.dart';
 Future<AppDependencies> buildTestDependencies({
   FakeConfigStore? configStore,
   FakeSecureKeyStore? secureKeyStore,
-  MockAiResponses responses = const MockAiResponses(),
+  MockAiResponses? responses,
+  AiClient? aiClient,
 }) async {
   return AppDependencies.initialize(
     database: AppDatabase(
-      factory: databaseFactoryFfi,
+      // 同 isolate 执行，让组件测试的 fake async 也能直接等待数据库读写；
+      // 关闭单例缓存，避免不同用例共用同一个内存数据库。
+      factory: databaseFactoryFfiNoIsolate,
+      singleInstance: false,
       resolvePath: () async => inMemoryDatabasePath,
     ),
     configStore: configStore ?? FakeConfigStore(),
     secureKeyStore: secureKeyStore ?? FakeSecureKeyStore(),
-    aiClient: MockAiClient(responses: responses),
+    aiClient: aiClient ?? MockAiClient(responses: responses),
   );
 }
 
@@ -46,7 +50,8 @@ Future<AppDependencies> pumpApp(
   WidgetTester tester, {
   FakeConfigStore? configStore,
   FakeSecureKeyStore? secureKeyStore,
-  MockAiResponses responses = const MockAiResponses(),
+  MockAiResponses? responses,
+  AiClient? aiClient,
 }) async {
   configureTestView(tester);
   sqfliteFfiInit();
@@ -56,6 +61,7 @@ Future<AppDependencies> pumpApp(
       configStore: configStore,
       secureKeyStore: secureKeyStore,
       responses: responses,
+      aiClient: aiClient,
     );
   });
   await showApp(tester, dependencies);

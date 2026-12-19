@@ -22,26 +22,30 @@ class QuestionDetailPage extends ConsumerWidget {
       wrongQuestionProvider(questionId),
     );
 
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: <Widget>[
-          AppTopNav(
-            title: '题目详情',
-            onBack: () => context.canPop()
-                ? context.pop()
-                : context.go('/wrong-book'),
-          ),
-          Expanded(
-            child: question.when(
-              loading: () => const SizedBox.shrink(),
-              error: (Object error, StackTrace stack) => const SizedBox.shrink(),
-              data: (WrongQuestion? value) => value == null
-                  ? const SizedBox.shrink()
-                  : _QuestionDetailBody(question: value),
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            AppTopNav(
+              title: '题目详情',
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go('/wrong-book'),
             ),
-          ),
-        ],
+            Expanded(
+              child: question.when(
+                loading: () => const SizedBox.shrink(),
+                error: (Object error, StackTrace stack) =>
+                    const SizedBox.shrink(),
+                data: (WrongQuestion? value) => value == null
+                    ? const SizedBox.shrink()
+                    : _QuestionDetailBody(question: value),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

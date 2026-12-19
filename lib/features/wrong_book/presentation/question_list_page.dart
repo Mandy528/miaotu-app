@@ -24,41 +24,45 @@ class QuestionListPage extends ConsumerWidget {
       wrongBookQuestionsProvider(categoryId),
     );
 
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: <Widget>[
-          AppTopNav(
-            title: category.value?.name ?? '题目列表',
-            onBack: () => context.canPop()
-                ? context.pop()
-                : context.go('/wrong-book'),
-          ),
-          Expanded(
-            child: questions.when(
-              loading: () => const SizedBox.shrink(),
-              error: (Object error, StackTrace stack) => const SizedBox.shrink(),
-              data: (List<WrongQuestion> rows) => ListView(
-                padding: const EdgeInsets.all(AppSpacing.page),
-                children: <Widget>[
-                  if (rows.isNotEmpty)
-                    AppCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: <Widget>[
-                          for (int index = 0; index < rows.length; index++)
-                            _QuestionRow(
-                              question: rows[index],
-                              showDivider: index < rows.length - 1,
-                            ),
-                        ],
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            AppTopNav(
+              title: category.value?.name ?? '题目列表',
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go('/wrong-book'),
+            ),
+            Expanded(
+              child: questions.when(
+                loading: () => const SizedBox.shrink(),
+                error: (Object error, StackTrace stack) =>
+                    const SizedBox.shrink(),
+                data: (List<WrongQuestion> rows) => ListView(
+                  padding: const EdgeInsets.all(AppSpacing.page),
+                  children: <Widget>[
+                    if (rows.isNotEmpty)
+                      AppCard(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: <Widget>[
+                            for (int index = 0; index < rows.length; index++)
+                              _QuestionRow(
+                                question: rows[index],
+                                showDivider: index < rows.length - 1,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

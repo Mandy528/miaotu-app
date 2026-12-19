@@ -27,6 +27,9 @@ class AppBottomNav extends StatelessWidget {
     required this.onTap,
   });
 
+  /// DESIGN.md 6.8：Tab 高度（不含安全区），Toast 定位也以此为准。
+  static const double height = 56;
+
   final int currentIndex;
   final ValueChanged<int> onTap;
 
@@ -35,7 +38,7 @@ class AppBottomNav extends StatelessWidget {
     final double safeBottom = MediaQuery.paddingOf(context).bottom;
 
     return Container(
-      height: 56 + safeBottom,
+      height: height + safeBottom,
       padding: EdgeInsets.only(bottom: safeBottom),
       decoration: const BoxDecoration(
         color: AppColors.bg,

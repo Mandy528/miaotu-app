@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/ui/app_bottom_nav.dart';
+import '../core/ui/app_toast.dart';
 import '../core/ui/design_tokens.dart';
 import '../features/plan/application/plan_controller.dart';
+import '../features/submission/application/submission_queue_controller.dart';
 
 /// 底部导航外壳：页面切换淡入 + 4px 上移、200 ms easeOut。
 class AppShell extends ConsumerStatefulWidget {
@@ -28,6 +30,23 @@ class _AppShellState extends ConsumerState<AppShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // 启动即恢复重启前的待提交队列，已联网时继续重试（SPEC M4 2.2）。
+    ref.read(submissionQueueControllerProvider);
+    _syncToastInset();
+  }
+
+  /// Toast 位置跟随当前页面：答疑页有底部输入栏，需上移一个输入栏高度。
+  /// 只在帧结束后改状态，避免在构建生命周期里修改 Provider。
+  void _syncToastInset() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final double inset = widget.navigationShell.currentIndex == 1
+          ? AppInputBar.height
+          : 0;
+      ref.read(toastBottomInsetProvider.notifier).update(inset);
+    });
   }
 
   @override
@@ -52,6 +71,7 @@ class _AppShellState extends ConsumerState<AppShell>
     } else {
       _transition.forward(from: 0);
     }
+    _syncToastInset();
   }
 
   @override
@@ -90,8 +110,7 @@ class _AppShellState extends ConsumerState<AppShell>
                 ref.read(planControllerProvider.notifier).syncToday();
                 widget.navigationShell.goBranch(
                   index,
-                  initialLocation:
-                      index == widget.navigationShell.currentIndex,
+                  initialLocation: index == widget.navigationShell.currentIndex,
                 );
               },
             ),

@@ -6,7 +6,9 @@ import 'package:sqflite/sqflite.dart';
 import '../core/db/app_database.dart';
 import '../core/db/database_schema.dart';
 import '../core/media/question_image_picker.dart';
+import '../core/media/temp_image_store.dart';
 import '../core/network/ai_client.dart';
+import '../core/network/network_status.dart';
 import '../core/storage/api_config.dart';
 import '../core/storage/config_store.dart';
 
@@ -18,6 +20,8 @@ class AppDependencies {
     required this.secureKeyStore,
     required this.aiClient,
     required this.imagePicker,
+    required this.networkStatus,
+    required this.tempImageStore,
     required this.initialConfig,
   });
 
@@ -26,6 +30,12 @@ class AppDependencies {
   final SecureKeyStore secureKeyStore;
   final AiClient aiClient;
   final QuestionImagePicker imagePicker;
+
+  /// 网络状态只由系统连接事件驱动（SPEC M4 4）。
+  final NetworkStatusMonitor networkStatus;
+
+  /// 离线入队时的临时图片文件（SPEC M4 4）。
+  final TempImageStore tempImageStore;
   final ApiConfig initialConfig;
 
   /// 生产装配：真实存储、真实 SQLite 文件、Mock AI、系统相机与相册。
@@ -43,21 +53,26 @@ class AppDependencies {
       secureKeyStore: FlutterSecureKeyStore(const FlutterSecureStorage()),
       aiClient: const MockAiClient(),
       imagePicker: ImagePickerQuestionImagePicker(ImagePicker()),
+      networkStatus: ConnectivityNetworkStatusMonitor(),
+      tempImageStore: FileTempImageStore(),
     );
   }
 
-  /// 启动装配：读取本地配置并初始化数据库，应用启动即完成建表。
+  /// 启动装配：读取本地配置、初始化数据库并启动网络状态监听。
   static Future<AppDependencies> initialize({
     required AppDatabase database,
     required ConfigStore configStore,
     required SecureKeyStore secureKeyStore,
     required AiClient aiClient,
     required QuestionImagePicker imagePicker,
+    required NetworkStatusMonitor networkStatus,
+    required TempImageStore tempImageStore,
   }) async {
     final String? baseUrl = await configStore.readBaseUrl();
     final String? model = await configStore.readModel();
     final String? apiKey = await secureKeyStore.readApiKey();
     await database.open();
+    await networkStatus.start();
 
     return AppDependencies(
       database: database,
@@ -65,6 +80,8 @@ class AppDependencies {
       secureKeyStore: secureKeyStore,
       aiClient: aiClient,
       imagePicker: imagePicker,
+      networkStatus: networkStatus,
+      tempImageStore: tempImageStore,
       initialConfig: ApiConfig(
         baseUrl: baseUrl ?? '',
         model: model ?? '',
@@ -73,4 +90,3 @@ class AppDependencies {
     );
   }
 }
-

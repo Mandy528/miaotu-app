@@ -10,6 +10,7 @@ import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../application/ai_config_controller.dart';
+import '../application/ai_config_focus.dart';
 
 /// P-13 我的（SPEC 6）：IP 头部 → AI 配置卡片 → 两条静态信息行。
 class ProfilePage extends ConsumerStatefulWidget {
@@ -23,6 +24,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   late final TextEditingController _baseUrlController;
   late final TextEditingController _modelController;
   late final TextEditingController _apiKeyController;
+  final ScrollController _scroll = ScrollController();
+
+  /// AI 配置区定位锚点：未配置引导跳过来时滚到这里（SPEC M4 2.1）。
+  final GlobalKey _aiConfigKey = GlobalKey();
 
   @override
   void initState() {
@@ -31,6 +36,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     _baseUrlController = TextEditingController(text: config.baseUrl);
     _modelController = TextEditingController(text: config.model);
     _apiKeyController = TextEditingController(text: config.apiKey);
+    if (ref.read(aiConfigFocusProvider) > 0) {
+      _focusAiConfig();
+    }
   }
 
   @override
@@ -38,7 +46,26 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     _baseUrlController.dispose();
     _modelController.dispose();
     _apiKeyController.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// 滚到 AI 配置区；只定位一次，不做高亮或额外提示。
+  void _focusAiConfig() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final BuildContext? target = _aiConfigKey.currentContext;
+      if (target == null || !mounted) {
+        return;
+      }
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.05,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+      );
+      ref.read(aiConfigFocusProvider.notifier).consume();
+    });
   }
 
   Future<void> _save() async {
@@ -56,6 +83,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(aiConfigFocusProvider, (int? previous, int next) {
+      if (next > 0) {
+        _focusAiConfig();
+      }
+    });
+
     final Map<AiConfigField, String> errors = ref.watch(
       aiConfigControllerProvider.select(
         (AiConfigState state) => state.fieldErrors,
@@ -69,6 +102,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           const AppTopNav(title: '我的'),
           Expanded(
             child: SingleChildScrollView(
+              controller: _scroll,
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.page,
                 8,
@@ -87,6 +121,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ),
                   const SizedBox(height: 24),
                   AppCard(
+                    key: _aiConfigKey,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -139,7 +174,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                         const _InfoRow(
                           icon: LucideIcons.info,
                           title: '关于喵途',
-                          meta: '0.2.1',
+                          meta: '1.0.0',
                         ),
                         Padding(
                           padding: const EdgeInsets.only(left: AppSpacing.page),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,14 +7,21 @@ import '../../../app/app_dependencies.dart';
 import '../../../app/providers.dart';
 import '../../../core/network/ai_client.dart';
 import '../../../core/network/ai_models.dart';
+import '../../../core/submission/submission_failure.dart';
 import '../../../core/utils/date_format.dart';
+import '../../profile/application/ai_config_controller.dart';
+import '../../submission/application/submission_queue_controller.dart';
 import '../data/plan_repository.dart';
 import '../domain/checkin_status.dart';
 import '../domain/plan_draft_model.dart';
 import '../domain/plan_models.dart';
 
-/// 生成流程阶段（SPEC M2 2.1）：无计划/输入 → 生成中 → 预览，失败同页重试。
-enum PlanFlowStage { idle, generating, preview, failed }
+/// 生成流程阶段（SPEC M2 2.1、M4 2.2）：无计划/输入 → 生成中或已排队 →
+/// 预览，失败同页重试。
+enum PlanFlowStage { idle, generating, queued, preview, failed }
+
+/// 提交结果：未配置时页面只做引导，不发请求也不入队。
+enum PlanSubmitResult { started, queued, needsAiConfig }
 
 /// 采纳结果：过期截止日期被拦截时不写库。
 enum AdoptResult { adopted, expired, failed }
@@ -36,6 +45,8 @@ class PlanState {
     this.draft,
     this.request,
     this.failureMessage,
+    this.queuedSubmissionId,
+    this.readyNotice = false,
   });
 
   /// 当前本地日期 `YYYY-MM-DD`，跨零点后由 [PlanController.syncToday] 重算。
@@ -46,6 +57,12 @@ class PlanState {
   final PlanDraftModel? draft;
   final PlanRequest? request;
   final String? failureMessage;
+
+  /// 当前计划请求对应的队列记录：手动重试走队列，不重复入队。
+  final int? queuedSubmissionId;
+
+  /// 计划页顶部的一次性提示「计划已生成，去查看」（SPEC M4 2.2）。
+  final bool readyNotice;
 
   bool get hasPlan => plan != null;
 
@@ -73,6 +90,9 @@ class PlanState {
     bool clearRequest = false,
     String? failureMessage,
     bool clearFailure = false,
+    int? queuedSubmissionId,
+    bool clearQueuedSubmission = false,
+    bool? readyNotice,
   }) {
     return PlanState(
       today: today ?? this.today,
@@ -84,6 +104,10 @@ class PlanState {
       failureMessage: clearFailure
           ? null
           : (failureMessage ?? this.failureMessage),
+      queuedSubmissionId: clearQueuedSubmission
+          ? null
+          : (queuedSubmissionId ?? this.queuedSubmissionId),
+      readyNotice: readyNotice ?? this.readyNotice,
     );
   }
 }
@@ -134,18 +158,64 @@ class PlanController extends Notifier<PlanState> {
     await reload();
   }
 
-  /// 需求输入提交后进入生成中；失败只回退到失败态，已填内容保留在请求里。
-  Future<void> startGeneration(PlanRequest request) async {
+  /// 需求输入提交后按统一判定分流：未配置交给页面引导，断网入队，其余直接生成。
+  Future<PlanSubmitResult> startGeneration(PlanRequest request) async {
+    final SubmissionFailureKind? failure = SubmissionJudge.precheck(
+      configured: ref.read(aiConfigReadyProvider),
+      online: ref.read(networkOnlineProvider),
+    );
+    if (failure == SubmissionFailureKind.notConfigured) {
+      return PlanSubmitResult.needsAiConfig;
+    }
+    if (failure == SubmissionFailureKind.offline) {
+      final int id = await ref
+          .read(submissionQueueControllerProvider.notifier)
+          .enqueuePlan(request);
+      if (_disposed) {
+        return PlanSubmitResult.queued;
+      }
+      state = state.copyWith(
+        stage: PlanFlowStage.queued,
+        clearDraft: true,
+        request: request,
+        clearFailure: true,
+        queuedSubmissionId: id,
+        readyNotice: false,
+      );
+      return PlanSubmitResult.queued;
+    }
     state = state.copyWith(
       stage: PlanFlowStage.generating,
       clearDraft: true,
       request: request,
       clearFailure: true,
+      clearQueuedSubmission: true,
+      readyNotice: false,
     );
-    await _generate(request);
+    // 生成过程不阻塞页面跳转：生成中页负责展示与失败重试。
+    unawaited(_generate(request));
+    return PlanSubmitResult.started;
   }
 
+  /// 失败后重试：来自队列的记录交给队列手动重试，原请求直接重发。
   Future<void> retry() async {
+    final int? queuedId = state.queuedSubmissionId;
+    if (queuedId != null) {
+      state = state.copyWith(
+        stage: PlanFlowStage.generating,
+        clearFailure: true,
+      );
+      final bool attempted = await ref
+          .read(submissionQueueControllerProvider.notifier)
+          .retryManually(queuedId);
+      if (!attempted && !_disposed) {
+        state = state.copyWith(
+          stage: PlanFlowStage.failed,
+          failureMessage: SubmissionCopy.queueExhausted,
+        );
+      }
+      return;
+    }
     final PlanRequest? request = state.request;
     if (request == null) {
       return;
@@ -174,8 +244,47 @@ class PlanController extends Notifier<PlanState> {
       }
       state = state.copyWith(
         stage: PlanFlowStage.failed,
-        failureMessage: '计划生成失败，请重试',
+        failureMessage: SubmissionCopy.failureMessage(
+          SubmissionFailureKind.callFailed,
+          SubmissionTarget.plan,
+        ),
       );
+    }
+  }
+
+  /// 队列里的计划完成：仍在流程内直接进预览，否则顶部留一次性「去查看」提示。
+  void onQueuedPlanCompleted({
+    required PlanDraftModel draft,
+    required PlanRequest request,
+  }) {
+    final bool inFlow =
+        state.stage == PlanFlowStage.queued ||
+        state.stage == PlanFlowStage.generating;
+    state = state.copyWith(
+      stage: PlanFlowStage.preview,
+      draft: draft,
+      request: request,
+      clearFailure: true,
+      clearQueuedSubmission: true,
+      readyNotice: !inFlow,
+    );
+  }
+
+  /// 队列自动重试达上限：停在失败态，记录保留并可手动重试。
+  void onQueuedPlanAttemptFailed({required bool exhausted}) {
+    if (!exhausted) {
+      return;
+    }
+    state = state.copyWith(
+      stage: PlanFlowStage.failed,
+      failureMessage: SubmissionCopy.queueExhausted,
+    );
+  }
+
+  /// 计划页「计划已生成，去查看」只提示一次。
+  void consumeReadyNotice() {
+    if (state.readyNotice) {
+      state = state.copyWith(readyNotice: false);
     }
   }
 
@@ -186,6 +295,8 @@ class PlanController extends Notifier<PlanState> {
       clearDraft: true,
       clearRequest: true,
       clearFailure: true,
+      clearQueuedSubmission: true,
+      readyNotice: false,
     );
   }
 
@@ -238,6 +349,8 @@ class PlanController extends Notifier<PlanState> {
       clearDraft: true,
       clearRequest: true,
       clearFailure: true,
+      clearQueuedSubmission: true,
+      readyNotice: false,
     );
     return AdoptResult.adopted;
   }

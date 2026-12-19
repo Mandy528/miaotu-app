@@ -16,6 +16,8 @@ Future<AppDependencies> buildTestDependencies({
   MockAiResponses? responses,
   AiClient? aiClient,
   QuestionImagePicker? imagePicker,
+  FakeNetworkStatusMonitor? networkStatus,
+  FakeTempImageStore? tempImageStore,
 }) async {
   return AppDependencies.initialize(
     database: AppDatabase(
@@ -25,16 +27,21 @@ Future<AppDependencies> buildTestDependencies({
       singleInstance: false,
       resolvePath: () async => inMemoryDatabasePath,
     ),
-    configStore: configStore ?? FakeConfigStore(),
-    secureKeyStore: secureKeyStore ?? FakeSecureKeyStore(),
+    configStore: configStore ?? FakeConfigStore.configured(),
+    secureKeyStore: secureKeyStore ?? FakeSecureKeyStore.configured(),
     aiClient: aiClient ?? MockAiClient(responses: responses),
     imagePicker: imagePicker ?? FakeQuestionImagePicker(),
+    networkStatus: networkStatus ?? FakeNetworkStatusMonitor(),
+    tempImageStore: tempImageStore ?? FakeTempImageStore(),
   );
 }
 
 /// 固定手机视口 + 关闭动效，保证组件测试稳定。
-void configureTestView(WidgetTester tester) {
-  tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+void configureTestView(
+  WidgetTester tester, {
+  Size physicalSize = const Size(390 * 3, 844 * 3),
+}) {
+  tester.view.physicalSize = physicalSize;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
@@ -56,17 +63,29 @@ Future<AppDependencies> pumpApp(
   MockAiResponses? responses,
   AiClient? aiClient,
   QuestionImagePicker? imagePicker,
+  FakeNetworkStatusMonitor? networkStatus,
+  FakeTempImageStore? tempImageStore,
+  bool aiConfigured = true,
+  Size physicalSize = const Size(390 * 3, 844 * 3),
 }) async {
-  configureTestView(tester);
+  configureTestView(tester, physicalSize: physicalSize);
   sqfliteFfiInit();
   late AppDependencies dependencies;
   await tester.runAsync(() async {
     dependencies = await buildTestDependencies(
-      configStore: configStore,
-      secureKeyStore: secureKeyStore,
+      configStore:
+          configStore ??
+          (aiConfigured ? FakeConfigStore.configured() : FakeConfigStore()),
+      secureKeyStore:
+          secureKeyStore ??
+          (aiConfigured
+              ? FakeSecureKeyStore.configured()
+              : FakeSecureKeyStore()),
       responses: responses,
       aiClient: aiClient,
       imagePicker: imagePicker,
+      networkStatus: networkStatus,
+      tempImageStore: tempImageStore,
     );
   });
   await showApp(tester, dependencies);

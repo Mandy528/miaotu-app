@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/ui/app_queued_bubble.dart';
 import '../../../../core/ui/app_text_button.dart';
 import '../../../../core/ui/design_tokens.dart';
 
@@ -38,7 +39,11 @@ class QaUserTextBubble extends StatelessWidget {
 
 /// DESIGN.md 6.17 图片消息：120×120 缩略图、圆角 12，靠右展示。
 class QaUserImageBubble extends StatelessWidget {
-  const QaUserImageBubble({super.key, required this.imageKey, required this.bytes});
+  const QaUserImageBubble({
+    super.key,
+    required this.imageKey,
+    required this.bytes,
+  });
 
   final String imageKey;
   final Uint8List bytes;
@@ -158,6 +163,19 @@ class _QaPendingBubbleState extends State<QaPendingBubble>
           },
         ),
       ),
+    );
+  }
+}
+
+/// DESIGN.md 6.17 排队气泡：断网时该条提问已入队，联网后原位替换为回答。
+class QaQueuedBubble extends StatelessWidget {
+  const QaQueuedBubble({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Align(
+      alignment: Alignment.centerLeft,
+      child: AppQueuedBubble(),
     );
   }
 }

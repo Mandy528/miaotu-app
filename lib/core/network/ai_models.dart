@@ -15,7 +15,8 @@ class QaRequestInput {
 }
 
 /// 答疑契约（docs/facts/technical-solution.md）：解析后的唯一内部结构。
-/// questionText 为图片题干的转写文本；文字提问时由调用方使用原文字。
+/// questionText 为本次提问的题干原文（文字提问即原文字，图片提问为转写），
+/// 是必填字段：缺失即解析失败，调用方不得用使用者输入兜底。
 @immutable
 class QaAnswer {
   const QaAnswer({

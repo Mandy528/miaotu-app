@@ -112,14 +112,12 @@ class QaController extends Notifier<QaState> {
       if (_disposed) {
         return;
       }
-      final String questionText = request.text.trim().isNotEmpty
-          ? request.text.trim()
-          : answer.questionText;
+      // 题干一律取自契约 questionText：缺失即解析失败，不用原文字兜底。
       state = state.copyWith(
         messages: _replacePending(
           QaAnswerMessage(
             answer: answer,
-            questionText: questionText,
+            questionText: answer.questionText,
             source: request.source,
           ),
         ),

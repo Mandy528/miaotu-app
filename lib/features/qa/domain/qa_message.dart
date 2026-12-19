@@ -40,7 +40,8 @@ final class QaAnswerMessage extends QaMessage {
 
   final QaAnswer answer;
 
-  /// 落库题干：文字提问用原文字，图片提问用转写文本（SPEC M3 2.6）。
+  /// 落库题干：一律取 AI 契约的 questionText（文字与图片同一口径），
+  /// 该字段缺失时整条回答按失败处理，不用使用者输入兜底（SPEC M3 2.6）。
   final String questionText;
   final WrongQuestionSource source;
 

@@ -256,6 +256,43 @@ void main() {
     expect(aiClient.qaCalls, 2);
   });
 
+  testWidgets('AC-07 缺 questionText 视为该条失败，不兜底原文字', (
+    WidgetTester tester,
+  ) async {
+    final ScriptedAiClient aiClient = ScriptedAiClient(
+      qaResponses: <String>[
+        jsonEncode(<String, Object?>{
+          'answer': '只有答案',
+          'knowledgePoints': <String>['知识点'],
+          'similarExamples': <String>['例题'],
+          'pitfalls': <String>['坑'],
+          'shouldSave': true,
+        }),
+        qaJson(questionText: '重试后的转写题干', answer: '重试后的答案'),
+      ],
+    );
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      aiClient: aiClient,
+    );
+    await openQa(tester);
+
+    await ask(tester, '这道题怎么做');
+
+    expect(find.text('只有答案'), findsNothing);
+    expect(find.text('解答失败，请重试'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    await tester.tap(find.text('重试'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('重试后的答案'), findsOneWidget);
+    expect(find.byType(QaUserTextBubble), findsOneWidget);
+    expect(aiClient.qaCalls, 2);
+    expect(await countDb(tester, dependencies, 'wrong_questions'), 0);
+  });
+
   testWidgets('AC-05/AC-09/AC-17 图片提问、录入与来源类型', (
     WidgetTester tester,
   ) async {
@@ -365,6 +402,7 @@ void main() {
     final ScriptedAiClient aiClient = ScriptedAiClient(
       qaResponses: <String>[
         qaJson(
+          questionText: '作者对政策的态度是？（转写）',
           answer: '态度题应选 neutral',
           knowledgePoints: <String>['态度题', '褒贬词识别'],
           similarExamples: <String>['相似题 A'],
@@ -398,7 +436,8 @@ void main() {
     expect(rows.length, 1);
     final Map<String, Object?> row = rows.single;
     expect(row['category_id'], categoryId);
-    expect(row['question_text'], '作者对政策的态度是？');
+    // 题干取自契约 questionText，不用手输文字兜底。
+    expect(row['question_text'], '作者对政策的态度是？（转写）');
     expect(row['answer'], '态度题应选 neutral');
     expect(row['knowledge_points'], '态度题 · 褒贬词识别');
     expect(row['similar_examples'], '相似题 A');

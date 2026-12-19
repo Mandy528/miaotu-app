@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miaotu/app/app_dependencies.dart';
 import 'package:miaotu/app/miaotu_app.dart';
 import 'package:miaotu/core/db/app_database.dart';
+import 'package:miaotu/core/media/question_image_picker.dart';
 import 'package:miaotu/core/network/ai_client.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -14,6 +15,7 @@ Future<AppDependencies> buildTestDependencies({
   FakeSecureKeyStore? secureKeyStore,
   MockAiResponses? responses,
   AiClient? aiClient,
+  QuestionImagePicker? imagePicker,
 }) async {
   return AppDependencies.initialize(
     database: AppDatabase(
@@ -26,6 +28,7 @@ Future<AppDependencies> buildTestDependencies({
     configStore: configStore ?? FakeConfigStore(),
     secureKeyStore: secureKeyStore ?? FakeSecureKeyStore(),
     aiClient: aiClient ?? MockAiClient(responses: responses),
+    imagePicker: imagePicker ?? FakeQuestionImagePicker(),
   );
 }
 
@@ -52,6 +55,7 @@ Future<AppDependencies> pumpApp(
   FakeSecureKeyStore? secureKeyStore,
   MockAiResponses? responses,
   AiClient? aiClient,
+  QuestionImagePicker? imagePicker,
 }) async {
   configureTestView(tester);
   sqfliteFfiInit();
@@ -62,6 +66,7 @@ Future<AppDependencies> pumpApp(
       secureKeyStore: secureKeyStore,
       responses: responses,
       aiClient: aiClient,
+      imagePicker: imagePicker,
     );
   });
   await showApp(tester, dependencies);

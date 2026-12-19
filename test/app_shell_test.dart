@@ -1,11 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miaotu/core/ui/app_bottom_nav.dart';
-import 'package:miaotu/core/ui/app_card.dart';
 import 'package:miaotu/core/ui/app_ip_image.dart';
 import 'package:miaotu/core/ui/app_primary_button.dart';
 import 'package:miaotu/core/ui/app_progress_bar.dart';
-import 'package:miaotu/core/ui/app_text_field.dart';
 import 'package:miaotu/core/ui/design_tokens.dart';
 import 'package:miaotu/features/home/presentation/home_page.dart';
 import 'package:miaotu/features/plan/presentation/plan_page.dart';
@@ -49,48 +47,39 @@ void main() {
     }
   });
 
-  testWidgets('AC-03 答疑与错题库仍是占位页，只有标题', (WidgetTester tester) async {
+  testWidgets('AC-03 答疑与错题库进入各自首屏', (WidgetTester tester) async {
     await pumpApp(tester);
 
-    final Map<String, Type> pages = <String, Type>{
-      '答疑': QaPage,
-      '错题库': WrongBookPage,
-    };
+    await tapTab(tester, '答疑');
+    final Finder qaPage = find.byType(QaPage);
+    expect(qaPage, findsOneWidget);
+    expect(
+      find.descendant(of: qaPage, matching: find.text('答疑')),
+      findsOneWidget,
+    );
+    expect(find.text('有什么不会的，直接问我'), findsOneWidget);
+    expect(find.text('文字、拍照都可以'), findsOneWidget);
+    expect(
+      find.descendant(of: qaPage, matching: find.byType(TextField)),
+      findsOneWidget,
+    );
 
-    for (final MapEntry<String, Type> entry in pages.entries) {
-      await tapTab(tester, entry.key);
-      final Finder page = find.byType(entry.value);
-
-      expect(page, findsOneWidget);
-      expect(
-        find.descendant(of: page, matching: find.text(entry.key)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: page, matching: find.byType(Text)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: page, matching: find.byType(TextField)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: page, matching: find.byType(AppTextField)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: page, matching: find.byType(AppPrimaryButton)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: page, matching: find.byType(AppCard)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: page, matching: find.byType(Icon)),
-        findsNothing,
-      );
-    }
+    await tapTab(tester, '错题库');
+    await tester.pump();
+    final Finder wrongBookPage = find.byType(WrongBookPage);
+    expect(wrongBookPage, findsOneWidget);
+    expect(
+      find.descendant(of: wrongBookPage, matching: find.text('错题库')),
+      findsOneWidget,
+    );
+    expect(find.text('还没有分类'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: wrongBookPage,
+        matching: find.byType(AppPrimaryButton),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('AC-04 生成计划与悬浮按钮分别进入计划、答疑占位页', (WidgetTester tester) async {

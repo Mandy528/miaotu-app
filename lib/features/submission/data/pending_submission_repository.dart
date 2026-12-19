@@ -62,15 +62,14 @@ class PendingSubmissionRepository {
     );
   }
 
-  /// 记一次失败：次数 +1；到上限即转为手动重试并保留记录。
+  /// 记一次失败：总尝试次数 +1；达到上限（首次 + 2 次自动重试）转手动并保留记录。
   Future<PendingSubmission?> recordFailure(int id) async {
     final PendingSubmission? row = await findById(id);
     if (row == null) {
       return null;
     }
     final int retryCount = row.retryCount + 1;
-    final PendingSubmissionStatus status =
-        retryCount >= PendingSubmission.maxAutoRetries
+    final PendingSubmissionStatus status = retryCount >= PendingSubmission.maxAttempts
         ? PendingSubmissionStatus.manual
         : PendingSubmissionStatus.pending;
     final Database database = await _database.open();

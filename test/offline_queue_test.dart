@@ -212,7 +212,7 @@ void main() {
     expect(find.byType(QaUserTextBubble), findsOneWidget);
   });
 
-  testWidgets('AC-05 连续失败 3 次后停止自动重试，保留记录并可手动重试', (WidgetTester tester) async {
+  testWidgets('AC-05 首次 + 2 次自动重试后不再自动发起，保留记录并可手动重试', (WidgetTester tester) async {
     final FakeNetworkStatusMonitor network = FakeNetworkStatusMonitor(
       online: false,
     );
@@ -246,6 +246,20 @@ void main() {
     expect(rows.length, 1);
     expect(rows.single['status'], 'manual');
     expect(rows.single['retry_count'], 3);
+
+    // 首次 + 2 次自动重试（合计 3 次）后不再自动发起：
+    // 再次断网 / 恢复网络也不应产生第 4 次请求。
+    network.setOnline(false);
+    await tester.pump();
+    await goOnline(tester, network);
+    expect(aiClient.qaCalls, 3);
+    final List<Map<String, Object?>> afterRetry = await queryDb(
+      tester,
+      dependencies,
+      'SELECT * FROM pending_submissions',
+    );
+    expect(afterRetry.single['status'], 'manual');
+    expect(afterRetry.single['retry_count'], 3);
 
     await tester.tap(find.text('重试'));
     await tester.pump();

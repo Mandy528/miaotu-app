@@ -49,8 +49,9 @@ class PendingSubmission {
     required this.createdAt,
   });
 
-  /// 同一请求最多自动重试 3 次，超过转手动重试（SPEC M4 4）。
-  static const int maxAutoRetries = 3;
+  /// 自动尝试上限：首次 1 次 + 自动重试 2 次（合计 3 次）。
+  /// 第 3 次仍失败后不再自动发起，只保留记录等待手动重试（SPEC M4 4）。
+  static const int maxAttempts = 3;
 
   final int id;
   final PendingSubmissionType type;
@@ -60,8 +61,9 @@ class PendingSubmission {
   final int retryCount;
   final int createdAt;
 
+  /// 还能自动发起：仍为 pending 且总尝试次数未到上限。
   bool get canAutoRetry =>
-      status == PendingSubmissionStatus.pending && retryCount < maxAutoRetries;
+      status == PendingSubmissionStatus.pending && retryCount < maxAttempts;
 
   PendingSubmission copyWith({
     PendingSubmissionStatus? status,

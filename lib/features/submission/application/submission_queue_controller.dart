@@ -243,7 +243,8 @@ class SubmissionQueueController extends Notifier<SubmissionQueueState> {
   Future<void> _onAttemptFailed(PendingSubmission item) async {
     final PendingSubmission? updated = await _repository.recordFailure(item.id);
     final int retryCount = updated?.retryCount ?? item.retryCount + 1;
-    final bool exhausted = retryCount >= PendingSubmission.maxAutoRetries;
+    // 首次 + 2 次自动重试（合计 3 次）后不再自动发起（SPEC M4 4）。
+    final bool exhausted = retryCount >= PendingSubmission.maxAttempts;
     if (item.type == PendingSubmissionType.qa) {
       final PendingQaPayload payload = PendingQaPayload.fromJson(item.payload);
       ref

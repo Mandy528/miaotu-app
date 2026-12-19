@@ -580,10 +580,10 @@ void main() {
     expect(find.text('考研英语一'), findsOneWidget);
     expect(find.text('第 1 阶段 · 打基础'), findsOneWidget);
     expect(find.text('今天任务 A'), findsOneWidget);
-    // 无打卡记录时不显示状态文字。
+    // 无打卡记录时按 pending 展示「未完成」，不预写记录。
+    expect(find.text('未完成'), findsOneWidget);
     expect(find.text('完成'), findsNothing);
     expect(find.text('部分完成'), findsNothing);
-    expect(find.text('未完成'), findsNothing);
 
     await tester.tap(find.text('重新生成'));
     await tester.pump();

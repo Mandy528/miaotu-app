@@ -24,8 +24,6 @@ class PlanTaskEntry {
   /// 数据库里真实的打卡记录；null 表示从未打卡（不预写记录）。
   final CheckinStatus? recordStatus;
 
-  bool get hasRecord => recordStatus != null;
-
   /// 展示用状态：无记录时视为未完成。
   CheckinStatus get status => recordStatus ?? CheckinStatus.pending;
 }

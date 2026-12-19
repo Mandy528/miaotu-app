@@ -122,15 +122,14 @@ class _ReadonlyTaskRow extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(child: Text(task.title, style: AppTextStyles.body)),
-              if (task.hasRecord) ...<Widget>[
-                const SizedBox(width: 12),
-                Text(
-                  task.status.label,
-                  style: AppTextStyles.auxiliary.copyWith(
-                    color: _statusColor(task.status),
-                  ),
+              // 无打卡记录时按 pending 展示为「未完成」，不写库、不改数据结构。
+              const SizedBox(width: 12),
+              Text(
+                task.status.label,
+                style: AppTextStyles.auxiliary.copyWith(
+                  color: _statusColor(task.status),
                 ),
-              ],
+              ),
             ],
           ),
         ),

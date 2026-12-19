@@ -30,7 +30,7 @@ abstract final class AppShadows {
   ];
 }
 
-/// DESIGN.md 4 字体与排版：只用 6 级字号。
+/// DESIGN.md 4 字体与排版：只用 6 级字号，全站统一字距 0（P3-3）。
 abstract final class AppTextStyles {
   static const String fontFamily = 'HarmonyOS Sans SC';
 
@@ -38,6 +38,7 @@ abstract final class AppTextStyles {
     fontSize: 28,
     fontWeight: FontWeight.w700,
     height: 1.3,
+    letterSpacing: 0,
     color: AppColors.textPrimary,
   );
 
@@ -45,6 +46,7 @@ abstract final class AppTextStyles {
     fontSize: 22,
     fontWeight: FontWeight.w500,
     height: 1.3,
+    letterSpacing: 0,
     color: AppColors.textPrimary,
   );
 
@@ -52,6 +54,7 @@ abstract final class AppTextStyles {
     fontSize: 17,
     fontWeight: FontWeight.w500,
     height: 1.4,
+    letterSpacing: 0,
     color: AppColors.textPrimary,
   );
 
@@ -59,6 +62,7 @@ abstract final class AppTextStyles {
     fontSize: 15,
     fontWeight: FontWeight.w400,
     height: 1.5,
+    letterSpacing: 0,
     color: AppColors.textPrimary,
   );
 
@@ -66,6 +70,7 @@ abstract final class AppTextStyles {
     fontSize: 15,
     fontWeight: FontWeight.w500,
     height: 1.5,
+    letterSpacing: 0,
     color: AppColors.textPrimary,
   );
 
@@ -73,6 +78,7 @@ abstract final class AppTextStyles {
     fontSize: 13,
     fontWeight: FontWeight.w400,
     height: 1.5,
+    letterSpacing: 0,
     color: AppColors.textSecondary,
   );
 
@@ -80,6 +86,7 @@ abstract final class AppTextStyles {
     fontSize: 13,
     fontWeight: FontWeight.w400,
     height: 1.5,
+    letterSpacing: 0,
     color: AppColors.textTertiary,
   );
 
@@ -87,6 +94,25 @@ abstract final class AppTextStyles {
     fontSize: 11,
     fontWeight: FontWeight.w500,
     height: 1.4,
+    letterSpacing: 0,
+  );
+
+  /// 计划概览卡与详情页的考试内容标题：20/500（SPEC M2 2.2 P-07、P-11）。
+  static const TextStyle cardTitle = TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
+    letterSpacing: 0,
+    color: AppColors.textPrimary,
+  );
+
+  /// 卡片内的主数字：22/700（SPEC M2 2.2 P-07、P-12）。
+  static const TextStyle metric = TextStyle(
+    fontSize: 22,
+    fontWeight: FontWeight.w700,
+    height: 1.3,
+    letterSpacing: 0,
+    color: AppColors.textPrimary,
   );
 }
 

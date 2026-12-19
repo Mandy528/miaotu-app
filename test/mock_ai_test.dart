@@ -79,7 +79,7 @@ void main() {
 
     await pumpApp(
       tester,
-      responses: const MockAiResponses(plan: '{"phases": [{"name": "阶段"}]}'),
+      responses: MockAiResponses(plan: '{"phases": [{"name": "阶段"}]}'),
     );
     final ProviderContainer container = ProviderScope.containerOf(
       tester.element(find.byType(HomePage)),

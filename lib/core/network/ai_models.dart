@@ -21,9 +21,12 @@ class QaAnswer {
 /// 计划契约：阶段 → 任务（日期 + 标题）。
 @immutable
 class PlanDraft {
-  const PlanDraft({required this.phases});
+  const PlanDraft({required this.phases, this.rawJson = ''});
 
   final List<PlanPhase> phases;
+
+  /// 模型原始返回文本，采纳时原样写入 `plans.raw_plan_json`（SPEC M2 2.5）。
+  final String rawJson;
 }
 
 @immutable

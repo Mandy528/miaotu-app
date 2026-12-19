@@ -37,7 +37,7 @@ void main() {
     expect(find.text('保存配置'), findsOneWidget);
     expect(find.text('喵途'), findsOneWidget);
     expect(find.text('关于喵途'), findsOneWidget);
-    expect(find.text('0.2.0'), findsOneWidget);
+    expect(find.text('0.2.1'), findsOneWidget);
     expect(find.text('数据说明'), findsOneWidget);
     expect(find.text('仅存本机'), findsOneWidget);
 

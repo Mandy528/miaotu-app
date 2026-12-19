@@ -19,7 +19,9 @@ void main() {
     final AiClient client = container.read(aiClientProvider);
 
     final QaAnswer? qa = await tester.runAsync(
-      () => client.answerQuestion('示例题目：解方程 x-1=0'),
+      () => client.answerQuestion(
+        const QaRequestInput(text: '示例题目：解方程 x-1=0'),
+      ),
     );
     expect(qa, isNotNull);
     final QaAnswer answer = qa!;
@@ -67,7 +69,7 @@ void main() {
 
       await tester.runAsync(() async {
         await expectLater(
-          client.answerQuestion('任意问题'),
+          client.answerQuestion(const QaRequestInput(text: '任意问题')),
           throwsA(isA<AiParseException>()),
           reason: entry.key,
         );

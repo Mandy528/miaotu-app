@@ -130,4 +130,16 @@ abstract final class AppRadius {
   static const double tag = 8;
   static const double statusTag = 6;
   static const double sheetTop = 20;
+
+  /// DESIGN.md 6.17 对话气泡：主体 16、指向一侧的圆角 4。
+  static const double bubble = 16;
+  static const double bubbleTail = 4;
+}
+
+/// DESIGN.md 6.17 底部输入栏尺寸。
+abstract final class AppInputBar {
+  static const double height = 64;
+  static const double fieldHeight = 40;
+  static const double actionSize = 40;
+  static const double thumbnailSize = 120;
 }

@@ -63,6 +63,9 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   Widget build(BuildContext context) {
+    // DESIGN.md 6.17：键盘弹起时隐藏底部 Tab，会话区随之上移。
+    final bool keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: AnimatedBuilder(
@@ -79,16 +82,19 @@ class _AppShellState extends ConsumerState<AppShell>
         },
         child: widget.navigationShell,
       ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: widget.navigationShell.currentIndex,
-        onTap: (int index) {
-          ref.read(planControllerProvider.notifier).syncToday();
-          widget.navigationShell.goBranch(
-            index,
-            initialLocation: index == widget.navigationShell.currentIndex,
-          );
-        },
-      ),
+      bottomNavigationBar: keyboardVisible
+          ? null
+          : AppBottomNav(
+              currentIndex: widget.navigationShell.currentIndex,
+              onTap: (int index) {
+                ref.read(planControllerProvider.notifier).syncToday();
+                widget.navigationShell.goBranch(
+                  index,
+                  initialLocation:
+                      index == widget.navigationShell.currentIndex,
+                );
+              },
+            ),
     );
   }
 }

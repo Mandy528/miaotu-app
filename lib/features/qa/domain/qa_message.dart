@@ -1,0 +1,79 @@
+import 'package:flutter/foundation.dart';
+
+import '../../../core/network/ai_models.dart';
+import '../../wrong_book/domain/wrong_question.dart';
+
+/// 会话中的一条消息（SPEC M3 2.1）：使用者消息、解答中、回答、失败。
+sealed class QaMessage {
+  const QaMessage();
+}
+
+/// 使用者消息：文字提问，或图片缩略图（正文可为空）。
+final class QaUserMessage extends QaMessage {
+  const QaUserMessage({
+    required this.text,
+    required this.source,
+    this.imageBytes,
+    this.imageKey,
+  });
+
+  final String text;
+  final WrongQuestionSource source;
+
+  /// 仅用于会话内展示缩略图，不写库、不落盘。
+  final Uint8List? imageBytes;
+  final String? imageKey;
+}
+
+/// 解答中占位回答。
+final class QaPendingMessage extends QaMessage {
+  const QaPendingMessage();
+}
+
+/// 完整回答：答案 + 知识点 + 相似例题 + 容易踩的坑。
+final class QaAnswerMessage extends QaMessage {
+  const QaAnswerMessage({
+    required this.answer,
+    required this.questionText,
+    required this.source,
+  });
+
+  final QaAnswer answer;
+
+  /// 落库题干：文字提问用原文字，图片提问用转写文本（SPEC M3 2.6）。
+  final String questionText;
+  final WrongQuestionSource source;
+
+  /// 录入错题库时的落库内容：列表字段以「 · 」连接，与回答卡展示一致。
+  WrongQuestionDraft toDraft() {
+    return WrongQuestionDraft(
+      questionText: questionText,
+      answer: answer.answer,
+      knowledgePoints: answer.knowledgePoints.join(_separator),
+      similarExamples: answer.similarExamples.join(_separator),
+      pitfalls: answer.pitfalls.join(_separator),
+      shouldSave: answer.shouldSave,
+      source: source,
+    );
+  }
+
+  static const String _separator = ' · ';
+}
+
+/// 失败回答：携带原请求，重试时复用，不重复追加使用者消息。
+final class QaErrorMessage extends QaMessage {
+  const QaErrorMessage({required this.reason, required this.request});
+
+  final String reason;
+  final QaRequest request;
+}
+
+/// 一次提问的原始内容，失败后按原样重发。
+@immutable
+class QaRequest {
+  const QaRequest({required this.text, required this.source, this.imageBytes});
+
+  final String text;
+  final WrongQuestionSource source;
+  final Uint8List? imageBytes;
+}

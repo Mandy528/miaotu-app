@@ -19,6 +19,7 @@ abstract final class AiResponseParser {
   static QaAnswer parseQa(String raw) {
     final Map<String, Object?> json = _decodeObject(raw, 'root');
     return QaAnswer(
+      questionText: _string(json, 'questionText'),
       answer: _string(json, 'answer'),
       knowledgePoints: _stringList(json, 'knowledgePoints'),
       similarExamples: _stringList(json, 'similarExamples'),

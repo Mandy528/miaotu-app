@@ -1,9 +1,26 @@
 import 'package:flutter/foundation.dart';
 
+/// 一次答疑请求：文字与图片至少一项非空（SPEC M3 2.1）。
+/// 图片只随请求存在，不写库、不留长期文件。
+@immutable
+class QaRequestInput {
+  const QaRequestInput({this.text = '', this.imageBytes});
+
+  final String text;
+  final Uint8List? imageBytes;
+
+  bool get hasImage => imageBytes != null;
+
+  bool get isEmpty => text.trim().isEmpty && imageBytes == null;
+}
+
 /// 答疑契约（docs/facts/technical-solution.md）：解析后的唯一内部结构。
+/// questionText 为本次提问的题干原文（文字提问即原文字，图片提问为转写），
+/// 是必填字段：缺失即解析失败，调用方不得用使用者输入兜底。
 @immutable
 class QaAnswer {
   const QaAnswer({
+    required this.questionText,
     required this.answer,
     required this.knowledgePoints,
     required this.similarExamples,
@@ -11,6 +28,7 @@ class QaAnswer {
     required this.shouldSave,
   });
 
+  final String questionText;
   final String answer;
   final List<String> knowledgePoints;
   final List<String> similarExamples;

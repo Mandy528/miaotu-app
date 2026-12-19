@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:miaotu/core/media/question_image_picker.dart';
 import 'package:miaotu/core/network/ai_client.dart';
 import 'package:miaotu/core/network/ai_models.dart';
 import 'package:miaotu/core/network/ai_response_parser.dart';
@@ -44,19 +47,58 @@ class FakeSecureKeyStore implements SecureKeyStore {
   }
 }
 
-/// 按脚本依次返回计划原始 JSON 的 AI 客户端：用于生成成功/失败/重试与覆盖场景。
-/// 非法 JSON 与普通 Mock 一样走真实解析链路并抛 [AiParseException]。
-class ScriptedAiClient implements AiClient {
-  ScriptedAiClient({required this.planResponses});
+/// 图片选择替身：按脚本返回固定图片字节，并记录来源调用。
+class FakeQuestionImagePicker implements QuestionImagePicker {
+  FakeQuestionImagePicker({this.bytes});
 
-  final List<String> planResponses;
-  int _calls = 0;
-
-  int get calls => _calls;
+  /// 为 null 时模拟用户取消选择。
+  Uint8List? bytes;
+  final List<QuestionImageSource> calls = <QuestionImageSource>[];
 
   @override
-  Future<QaAnswer> answerQuestion(String question) async {
-    return AiResponseParser.parseQa(MockAiResponses.defaultQaJson);
+  Future<PickedQuestionImage?> pick(QuestionImageSource source) async {
+    calls.add(source);
+    final Uint8List? data = bytes;
+    return data == null ? null : PickedQuestionImage(data);
+  }
+}
+
+/// 按脚本依次返回答疑 / 计划原始 JSON 的 AI 客户端：
+/// 非法 JSON 与普通 Mock 一样走真实解析链路并抛 [AiParseException]。
+class ScriptedAiClient implements AiClient {
+  ScriptedAiClient({
+    this.planResponses = const <String>[],
+    List<String>? qaResponses,
+    this.qaDelay = Duration.zero,
+  }) : qaResponses = qaResponses ?? <String>[MockAiResponses.defaultQaJson];
+
+  final List<String> planResponses;
+  final List<String> qaResponses;
+
+  /// 答疑请求的模拟耗时，用于观察「正在解答」占位。
+  final Duration qaDelay;
+
+  /// 最近一次答疑请求，用于断言图片入参与文字入参。
+  QaRequestInput? lastQaInput;
+
+  int _planCalls = 0;
+  int _qaCalls = 0;
+
+  int get calls => _planCalls;
+
+  int get qaCalls => _qaCalls;
+
+  @override
+  Future<QaAnswer> answerQuestion(QaRequestInput input) async {
+    lastQaInput = input;
+    final int index = _qaCalls < qaResponses.length
+        ? _qaCalls
+        : qaResponses.length - 1;
+    _qaCalls += 1;
+    if (qaDelay > Duration.zero) {
+      await Future<void>.delayed(qaDelay);
+    }
+    return AiResponseParser.parseQa(qaResponses[index]);
   }
 
   @override
@@ -64,10 +106,10 @@ class ScriptedAiClient implements AiClient {
     required String examContent,
     required String ddl,
   }) async {
-    final int index = _calls < planResponses.length
-        ? _calls
+    final int index = _planCalls < planResponses.length
+        ? _planCalls
         : planResponses.length - 1;
-    _calls += 1;
+    _planCalls += 1;
     return AiResponseParser.parsePlan(planResponses[index]);
   }
 }

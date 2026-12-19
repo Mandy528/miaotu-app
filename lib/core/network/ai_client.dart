@@ -2,9 +2,10 @@ import '../utils/date_format.dart';
 import 'ai_models.dart';
 import 'ai_response_parser.dart';
 
-/// AI 客户端契约：M1 只有 Mock 实现，不发起真实网络请求。
+/// AI 客户端契约：M3 仍只有 Mock 实现，不发起真实网络请求。
+/// 图片以内存字节传入，请求结束即随调用栈丢弃（SPEC M3 2.5）。
 abstract interface class AiClient {
-  Future<QaAnswer> answerQuestion(String question);
+  Future<QaAnswer> answerQuestion(QaRequestInput input);
 
   Future<PlanDraft> generatePlan({
     required String examContent,
@@ -19,10 +20,24 @@ class MockAiResponses {
 
   static const String defaultQaJson = '''
 {
+  "questionText": "示例题目：解方程 x² - 4 = 0",
   "answer": "示例解答：先把方程化为一般形式，再判断能否因式分解。",
   "knowledgePoints": ["一元二次方程的一般形式"],
   "similarExamples": ["解方程 x² - 4 = 0"],
   "pitfalls": ["开方时漏掉负根"],
+  "shouldSave": true
+}
+''';
+
+  /// 图片提问的默认样本：Mock 不接真实多模态，返回固定转写题干，
+  /// 保证错题库能落一句可读的题目原文（SPEC M3 2.6）。
+  static const String defaultPhotoQaJson = '''
+{
+  "questionText": "图片题目：已知函数 f(x)=x²-4x+3，求其在区间 [0,3] 上的最大值与最小值。",
+  "answer": "示例解答：先配方得到 f(x)=(x-2)²-1，再比较区间端点与顶点的取值。",
+  "knowledgePoints": ["二次函数配方", "闭区间最值"],
+  "similarExamples": ["求 f(x)=x²-2x 在 [0,3] 上的最值"],
+  "pitfalls": ["只看顶点，漏算区间端点"],
   "shouldSave": true
 }
 ''';
@@ -65,12 +80,21 @@ class MockAiClient implements AiClient {
 
   MockAiResponses get _resolvedResponses => responses ?? MockAiResponses();
 
-  /// 模拟一次网络往返，让 P-09 生成中状态在真机上可见。
+  /// 模拟一次网络往返，让「正在解答」与 P-09 生成中在真机上可见。
   final Duration latency;
 
   @override
-  Future<QaAnswer> answerQuestion(String question) async {
-    return AiResponseParser.parseQa(_resolvedResponses.qa);
+  Future<QaAnswer> answerQuestion(QaRequestInput input) async {
+    if (input.isEmpty) {
+      throw const AiParseException('提问内容为空');
+    }
+    if (latency > Duration.zero) {
+      await Future<void>.delayed(latency);
+    }
+    final String raw = input.text.trim().isNotEmpty || !input.hasImage
+        ? _resolvedResponses.qa
+        : MockAiResponses.defaultPhotoQaJson;
+    return AiResponseParser.parseQa(raw);
   }
 
   @override

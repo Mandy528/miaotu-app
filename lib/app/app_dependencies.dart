@@ -1,9 +1,11 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../core/db/app_database.dart';
 import '../core/db/database_schema.dart';
+import '../core/media/question_image_picker.dart';
 import '../core/network/ai_client.dart';
 import '../core/storage/api_config.dart';
 import '../core/storage/config_store.dart';
@@ -15,6 +17,7 @@ class AppDependencies {
     required this.configStore,
     required this.secureKeyStore,
     required this.aiClient,
+    required this.imagePicker,
     required this.initialConfig,
   });
 
@@ -22,9 +25,10 @@ class AppDependencies {
   final ConfigStore configStore;
   final SecureKeyStore secureKeyStore;
   final AiClient aiClient;
+  final QuestionImagePicker imagePicker;
   final ApiConfig initialConfig;
 
-  /// 生产装配：真实存储、真实 SQLite 文件、Mock AI。
+  /// 生产装配：真实存储、真实 SQLite 文件、Mock AI、系统相机与相册。
   static Future<AppDependencies> production() async {
     final SharedPreferences preferences = await SharedPreferences.getInstance();
     return initialize(
@@ -38,6 +42,7 @@ class AppDependencies {
       configStore: SharedPreferencesConfigStore(preferences),
       secureKeyStore: FlutterSecureKeyStore(const FlutterSecureStorage()),
       aiClient: const MockAiClient(),
+      imagePicker: ImagePickerQuestionImagePicker(ImagePicker()),
     );
   }
 
@@ -47,6 +52,7 @@ class AppDependencies {
     required ConfigStore configStore,
     required SecureKeyStore secureKeyStore,
     required AiClient aiClient,
+    required QuestionImagePicker imagePicker,
   }) async {
     final String? baseUrl = await configStore.readBaseUrl();
     final String? model = await configStore.readModel();
@@ -58,6 +64,7 @@ class AppDependencies {
       configStore: configStore,
       secureKeyStore: secureKeyStore,
       aiClient: aiClient,
+      imagePicker: imagePicker,
       initialConfig: ApiConfig(
         baseUrl: baseUrl ?? '',
         model: model ?? '',
@@ -66,3 +73,4 @@ class AppDependencies {
     );
   }
 }
+

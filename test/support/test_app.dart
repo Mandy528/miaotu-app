@@ -18,6 +18,10 @@ Future<AppDependencies> buildTestDependencies({
   QuestionImagePicker? imagePicker,
   FakeNetworkStatusMonitor? networkStatus,
   FakeTempImageStore? tempImageStore,
+  FakeReminderSettingsStore? reminderStore,
+  FakeReminderScheduler? reminderScheduler,
+  FakeNotificationPermissionGateway? notificationPermission,
+  FakeReminderClock? clock,
 }) async {
   return AppDependencies.initialize(
     database: AppDatabase(
@@ -33,7 +37,20 @@ Future<AppDependencies> buildTestDependencies({
     imagePicker: imagePicker ?? FakeQuestionImagePicker(),
     networkStatus: networkStatus ?? FakeNetworkStatusMonitor(),
     tempImageStore: tempImageStore ?? FakeTempImageStore(),
+    reminderStore: reminderStore ?? FakeReminderSettingsStore(),
+    reminderScheduler: reminderScheduler ?? FakeReminderScheduler(),
+    notificationPermission:
+        notificationPermission ?? FakeNotificationPermissionGateway(),
+    clock:
+        clock ??
+        FakeReminderClock(current: _defaultNow()),
   );
+}
+
+/// 默认时钟停在今天 09:00：提醒的排期断言不受真实时间影响。
+DateTime _defaultNow() {
+  final DateTime now = DateTime.now();
+  return DateTime(now.year, now.month, now.day, 9);
 }
 
 /// 固定手机视口 + 关闭动效，保证组件测试稳定。
@@ -65,6 +82,11 @@ Future<AppDependencies> pumpApp(
   QuestionImagePicker? imagePicker,
   FakeNetworkStatusMonitor? networkStatus,
   FakeTempImageStore? tempImageStore,
+  FakeReminderSettingsStore? reminderStore,
+  FakeReminderScheduler? reminderScheduler,
+  FakeNotificationPermissionGateway? notificationPermission,
+  FakeReminderClock? clock,
+  Future<void> Function(AppDependencies dependencies)? seed,
   bool aiConfigured = true,
   Size physicalSize = const Size(390 * 3, 844 * 3),
 }) async {
@@ -86,7 +108,14 @@ Future<AppDependencies> pumpApp(
       imagePicker: imagePicker,
       networkStatus: networkStatus,
       tempImageStore: tempImageStore,
+      reminderStore: reminderStore,
+      reminderScheduler: reminderScheduler,
+      notificationPermission: notificationPermission,
+      clock: clock,
     );
+    if (seed != null) {
+      await seed(dependencies);
+    }
   });
   await showApp(tester, dependencies);
   return dependencies;

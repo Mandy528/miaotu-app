@@ -6,6 +6,7 @@ import '../core/ui/app_bottom_nav.dart';
 import '../core/ui/app_toast.dart';
 import '../core/ui/design_tokens.dart';
 import '../features/plan/application/plan_controller.dart';
+import '../features/reminder/application/reminder_controller.dart';
 import '../features/submission/application/submission_queue_controller.dart';
 
 /// 底部导航外壳：页面切换淡入 + 4px 上移、200 ms easeOut。
@@ -32,6 +33,8 @@ class _AppShellState extends ConsumerState<AppShell>
     WidgetsBinding.instance.addObserver(this);
     // 启动即恢复重启前的待提交队列，已联网时继续重试（SPEC M4 2.2）。
     ref.read(submissionQueueControllerProvider);
+    // 启动即按最新今日任务排下一条提醒（SPEC M5 2.5）。
+    ref.read(reminderControllerProvider);
     _syncToastInset();
   }
 
@@ -54,6 +57,8 @@ class _AppShellState extends ConsumerState<AppShell>
     if (state == AppLifecycleState.resumed) {
       // 跨零点回到前台时重算「今天」，首页与计划进度随之更新。
       ref.read(planControllerProvider.notifier).syncToday();
+      // 回到前台：重查系统通知开关并按最新状态重排提醒（SPEC M5 2.5）。
+      ref.read(reminderControllerProvider.notifier).onAppResumed();
     }
   }
 

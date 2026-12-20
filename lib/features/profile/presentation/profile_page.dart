@@ -9,10 +9,12 @@ import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
+import '../../reminder/presentation/widgets/reminder_card.dart';
 import '../application/ai_config_controller.dart';
 import '../application/ai_config_focus.dart';
 
-/// P-13 我的（SPEC 6）：IP 头部 → AI 配置卡片 → 两条静态信息行。
+/// P-13 我的（SPEC 6、SPEC M5 2.1）：IP 头部 → AI 配置卡片 →
+/// 学习提醒卡片 → 两条静态信息行。
 class ProfilePage extends ConsumerStatefulWidget {
   const ProfilePage({super.key});
 
@@ -167,6 +169,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     ),
                   ),
                   const SizedBox(height: 24),
+                  const ReminderCard(),
+                  const SizedBox(height: 24),
                   AppCard(
                     padding: EdgeInsets.zero,
                     child: Column(
@@ -174,7 +178,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                         const _InfoRow(
                           icon: LucideIcons.info,
                           title: '关于喵途',
-                          meta: '1.0.0',
+                          meta: '1.1.0',
                         ),
                         Padding(
                           padding: const EdgeInsets.only(left: AppSpacing.page),

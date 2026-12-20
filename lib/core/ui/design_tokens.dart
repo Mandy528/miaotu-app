@@ -9,8 +9,14 @@ abstract final class AppColors {
   static const Color textSecondary = Color(0xFF5C6672);
   static const Color textTertiary = Color(0xFF98A2AE);
   static const Color divider = Color(0xFFECEEF1);
+
+  /// DESIGN.md 6.18 开关关闭态轨道：比 divider 深一档。
+  static const Color dividerDark = Color(0xFFD6DBE1);
   static const Color bg = Color(0xFFFFFFFF);
   static const Color bgGroup = Color(0xFFF7F8FA);
+
+  /// DESIGN.md 6.18 时间弹层选中带。
+  static const Color surfaceTint = Color(0xFFF4F7FB);
   static const Color success = Color(0xFF4C9A6A);
   static const Color warning = Color(0xFFBF8A3C);
   static const Color error = Color(0xFFC25B52);

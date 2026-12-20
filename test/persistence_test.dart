@@ -104,6 +104,10 @@ Future<AppDependencies> restartDependencies(AppDependencies previous) {
     imagePicker: previous.imagePicker,
     networkStatus: previous.networkStatus,
     tempImageStore: previous.tempImageStore,
+    reminderStore: previous.reminderStore,
+    reminderScheduler: previous.reminderScheduler,
+    notificationPermission: previous.notificationPermission,
+    clock: previous.clock,
   );
 }
 

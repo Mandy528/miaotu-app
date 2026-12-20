@@ -9,8 +9,10 @@ import '../core/media/question_image_picker.dart';
 import '../core/media/temp_image_store.dart';
 import '../core/network/ai_client.dart';
 import '../core/network/network_status.dart';
+import '../core/notifications/reminder_platform.dart';
 import '../core/storage/api_config.dart';
 import '../core/storage/config_store.dart';
+import '../core/storage/reminder_store.dart';
 
 /// 应用外部依赖的唯一创建与注入点：main 里创建，测试里替换实现。
 class AppDependencies {
@@ -23,6 +25,11 @@ class AppDependencies {
     required this.networkStatus,
     required this.tempImageStore,
     required this.initialConfig,
+    required this.reminderStore,
+    required this.reminderScheduler,
+    required this.notificationPermission,
+    required this.clock,
+    required this.initialReminder,
   });
 
   final AppDatabase database;
@@ -38,9 +45,17 @@ class AppDependencies {
   final TempImageStore tempImageStore;
   final ApiConfig initialConfig;
 
+  /// 提醒配置（开关 + 时间）的偏好存储与启动快照（SPEC M5 2.5）。
+  final ReminderSettingsStore reminderStore;
+  final ReminderScheduler reminderScheduler;
+  final NotificationPermissionGateway notificationPermission;
+  final ReminderClock clock;
+  final ReminderSettings initialReminder;
+
   /// 生产装配：真实存储、真实 SQLite 文件、Mock AI、系统相机与相册。
   static Future<AppDependencies> production() async {
     final SharedPreferences preferences = await SharedPreferences.getInstance();
+    final PlatformReminderPlatform reminderPlatform = PlatformReminderPlatform();
     return initialize(
       database: AppDatabase(
         factory: databaseFactory,
@@ -55,6 +70,10 @@ class AppDependencies {
       imagePicker: ImagePickerQuestionImagePicker(ImagePicker()),
       networkStatus: PlatformChannelNetworkStatusMonitor(),
       tempImageStore: FileTempImageStore(),
+      reminderStore: SharedPreferencesReminderSettingsStore(preferences),
+      reminderScheduler: reminderPlatform,
+      notificationPermission: reminderPlatform,
+      clock: reminderPlatform,
     );
   }
 
@@ -67,10 +86,16 @@ class AppDependencies {
     required QuestionImagePicker imagePicker,
     required NetworkStatusMonitor networkStatus,
     required TempImageStore tempImageStore,
+    required ReminderSettingsStore reminderStore,
+    required ReminderScheduler reminderScheduler,
+    required NotificationPermissionGateway notificationPermission,
+    required ReminderClock clock,
   }) async {
     final String? baseUrl = await configStore.readBaseUrl();
     final String? model = await configStore.readModel();
     final String? apiKey = await secureKeyStore.readApiKey();
+    final bool? reminderEnabled = await reminderStore.readEnabled();
+    final int? reminderMinutes = await reminderStore.readMinutes();
     await database.open();
     await networkStatus.start();
 
@@ -86,6 +111,14 @@ class AppDependencies {
         baseUrl: baseUrl ?? '',
         model: model ?? '',
         apiKey: apiKey ?? '',
+      ),
+      reminderStore: reminderStore,
+      reminderScheduler: reminderScheduler,
+      notificationPermission: notificationPermission,
+      clock: clock,
+      initialReminder: ReminderSettings(
+        enabled: reminderEnabled ?? false,
+        minutes: reminderMinutes ?? ReminderSettings.defaultMinutes,
       ),
     );
   }

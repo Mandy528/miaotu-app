@@ -6,14 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 @immutable
 class ReminderSettings {
   const ReminderSettings({
-    this.enabled = true,
+    this.enabled = false,
     this.minutes = defaultMinutes,
   });
 
-  /// 默认开、默认 20:00（SPEC M5 2.1）。
+  /// 默认关、默认 20:00；权限只在用户主动打开开关时申请，启动与进入「我的」
+  /// 都不静默申请。
   static const int defaultMinutes = 20 * 60;
 
-  /// 首次安装的默认真实值；「关」也解释为「仅用户关过」。
+  /// 用户是否有意开启提醒；默认关，只有主动打开并取得授权才排期。
   final bool enabled;
 
   /// 一天内的分钟数，0–1439。

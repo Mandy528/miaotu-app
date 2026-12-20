@@ -117,7 +117,7 @@ class AppDependencies {
       notificationPermission: notificationPermission,
       clock: clock,
       initialReminder: ReminderSettings(
-        enabled: reminderEnabled ?? true,
+        enabled: reminderEnabled ?? false,
         minutes: reminderMinutes ?? ReminderSettings.defaultMinutes,
       ),
     );

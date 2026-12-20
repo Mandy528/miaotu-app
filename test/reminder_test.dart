@@ -114,34 +114,35 @@ Future<void> pickWheelValue(
 }
 
 void main() {
-  testWidgets('默认值：开关开、20:00，并排了一条通知（AC-01/AC-11）', (
+  testWidgets('默认值：开关关、20:00，启动与进入「我的」都不申请权限', (
     WidgetTester tester,
   ) async {
     final FakeReminderScheduler scheduler = FakeReminderScheduler();
     final FakeReminderSettingsStore store = FakeReminderSettingsStore();
+    final FakeNotificationPermissionGateway permission =
+        FakeNotificationPermissionGateway();
     final FakeReminderClock clock = buildClock();
     await pumpApp(
       tester,
       reminderScheduler: scheduler,
       reminderStore: store,
+      notificationPermission: permission,
       clock: clock,
     );
     await settle(tester);
 
     await openProfile(tester);
-    expect(tester.widget<AppSwitch>(reminderSwitch).value, isTrue);
+    expect(tester.widget<AppSwitch>(reminderSwitch).value, isFalse);
     expect(find.text('20:00'), findsOneWidget);
-
-    final ScheduledNotice? notice = scheduler.current;
-    expect(notice, isNotNull);
-    expect(notice!.title, '喵途');
-    expect(notice.body, ReminderRules.emptyTodayBody);
-    expect(notice.triggerAt, ReminderRules.nextOccurrence(clock.now(), 1200));
+    expect(scheduler.scheduled, isEmpty);
+    expect(permission.requestCount, 0);
   });
 
   testWidgets('关闭开关后发出取消指令且不再排期（AC-10）', (WidgetTester tester) async {
     final FakeReminderScheduler scheduler = FakeReminderScheduler();
-    final FakeReminderSettingsStore store = FakeReminderSettingsStore();
+    final FakeReminderSettingsStore store = FakeReminderSettingsStore(
+      enabled: true,
+    );
     await pumpApp(tester, reminderScheduler: scheduler, reminderStore: store);
     await settle(tester);
     await openProfile(tester);
@@ -160,7 +161,9 @@ void main() {
     WidgetTester tester,
   ) async {
     final FakeReminderScheduler scheduler = FakeReminderScheduler();
-    final FakeReminderSettingsStore store = FakeReminderSettingsStore();
+    final FakeReminderSettingsStore store = FakeReminderSettingsStore(
+      enabled: true,
+    );
     await pumpApp(
       tester,
       reminderScheduler: scheduler,
@@ -189,7 +192,12 @@ void main() {
 
   testWidgets('取消弹层后时间与排期都不变（AC-09）', (WidgetTester tester) async {
     final FakeReminderScheduler scheduler = FakeReminderScheduler();
-    await pumpApp(tester, reminderScheduler: scheduler, clock: buildClock());
+    await pumpApp(
+      tester,
+      reminderScheduler: scheduler,
+      reminderStore: FakeReminderSettingsStore(enabled: true),
+      clock: buildClock(),
+    );
     await settle(tester);
     await openProfile(tester);
 
@@ -211,6 +219,7 @@ void main() {
     await pumpApp(
       tester,
       reminderScheduler: scheduler,
+      reminderStore: FakeReminderSettingsStore(enabled: true),
       clock: buildClock(),
       seed: (AppDependencies dependencies) =>
           seedTodayTasks(dependencies, <String?>['done', 'partial', null]),
@@ -224,7 +233,12 @@ void main() {
 
   testWidgets('今日无任务时用通用文案（AC-04）', (WidgetTester tester) async {
     final FakeReminderScheduler scheduler = FakeReminderScheduler();
-    await pumpApp(tester, reminderScheduler: scheduler, clock: buildClock());
+    await pumpApp(
+      tester,
+      reminderScheduler: scheduler,
+      reminderStore: FakeReminderSettingsStore(enabled: true),
+      clock: buildClock(),
+    );
     await settle(tester);
 
     expect(scheduler.current!.body, '今天还没有任务，去看看计划吧');
@@ -237,6 +251,7 @@ void main() {
     await pumpApp(
       tester,
       reminderScheduler: scheduler,
+      reminderStore: FakeReminderSettingsStore(enabled: true),
       clock: buildClock(),
       seed: (AppDependencies dependencies) =>
           seedTodayTasks(dependencies, <String?>['done', 'done']),
@@ -252,6 +267,7 @@ void main() {
     await pumpApp(
       tester,
       reminderScheduler: scheduler,
+      reminderStore: FakeReminderSettingsStore(enabled: true),
       clock: buildClock(),
       seed: (AppDependencies dependencies) =>
           seedTodayTasks(dependencies, <String?>[null, null]),
@@ -326,8 +342,10 @@ void main() {
     expect(find.text('系统通知已关闭'), findsOneWidget);
     expect(find.text('需要通知权限'), findsNothing);
 
+    // 系统已关闭不是「被拒」：不发起申请、不弹层，只用次要说明。
     await tester.tap(reminderSwitch);
     await settle(tester);
+    expect(permission.requestCount, 0);
     expect(find.text('需要通知权限'), findsNothing);
     expect(tester.widget<AppSwitch>(reminderSwitch).value, isFalse);
   });
@@ -345,6 +363,11 @@ void main() {
       clock: clock,
     );
     await settle(tester);
+    // 默认关：先主动打开（权限已授权），再改时间，然后重启。
+    await openProfile(tester);
+    await tester.tap(reminderSwitch);
+    await settle(tester);
+    expect(store.enabled, isTrue);
     await controllerOf(tester).setMinutes(450);
     await settle(tester);
     expect(store.minutes, 450);
@@ -375,11 +398,14 @@ void main() {
     await pumpApp(
       tester,
       reminderScheduler: scheduler,
-      reminderStore: FakeReminderSettingsStore(),
+      reminderStore: FakeReminderSettingsStore(enabled: true),
       clock: clock,
     );
     await settle(tester);
-    expect(scheduler.current!.triggerAt, ReminderRules.nextOccurrence(clock.now(), 1200));
+    expect(
+      scheduler.current!.triggerAt,
+      ReminderRules.nextOccurrence(clock.now(), 1200),
+    );
 
     final int cancelBefore = scheduler.cancelCount;
     clock.setNow(todayStart.add(const Duration(hours: 21)));
@@ -402,7 +428,7 @@ void main() {
     await pumpApp(
       tester,
       reminderScheduler: scheduler,
-      reminderStore: FakeReminderSettingsStore(),
+      reminderStore: FakeReminderSettingsStore(enabled: true),
       clock: clock,
       seed: (AppDependencies dependencies) =>
           seedTodayTasks(dependencies, <String?>[null, null]),

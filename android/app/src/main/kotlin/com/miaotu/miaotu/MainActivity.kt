@@ -83,8 +83,13 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
 
-                    "cancel" -> {
-                        DailyReminder.cancel(this@MainActivity)
+                    "cancelSchedule" -> {
+                        DailyReminder.cancelSchedule(this@MainActivity)
+                        result.success(null)
+                    }
+
+                    "clearNotification" -> {
+                        DailyReminder.clearNotification(this@MainActivity)
                         result.success(null)
                     }
 

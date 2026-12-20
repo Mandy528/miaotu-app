@@ -17,7 +17,7 @@ enum NotificationPermission {
   blocked,
 }
 
-/// 单条本地通知的调度器：每次排期都是「先取消再排一条单次通知」，
+/// 单条本地通知的调度器：每次排期都是「先取消下一条排期再排一条单次通知」，
 /// 通知 ID 固定为一条（SPEC M5 2.5、4）。
 abstract interface class ReminderScheduler {
   Future<void> schedule({
@@ -26,7 +26,11 @@ abstract interface class ReminderScheduler {
     required String body,
   });
 
-  Future<void> cancel();
+  /// 只取消「下一条」排期，绝不清除已经送达并展示在通知栏的通知。
+  Future<void> cancelSchedule();
+
+  /// 清除通知栏里已送达的通知：仅关闭开关或权限被拒时使用。
+  Future<void> clearNotification();
 
   /// 用户点击通知后触发；应用侧据此回到首页（SPEC M5 2.3）。
   Stream<void> get onOpenRequested;
@@ -89,7 +93,10 @@ class PlatformReminderPlatform
   }
 
   @override
-  Future<void> cancel() => _invoke<void>('cancel');
+  Future<void> cancelSchedule() => _invoke<void>('cancelSchedule');
+
+  @override
+  Future<void> clearNotification() => _invoke<void>('clearNotification');
 
   @override
   Future<NotificationPermission> check() async {

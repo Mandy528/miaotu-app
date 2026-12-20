@@ -153,8 +153,10 @@ void main() {
 
     expect(tester.widget<AppSwitch>(reminderSwitch).value, isFalse);
     expect(store.enabled, isFalse);
-    expect(scheduler.commands.last, 'cancel');
+    expect(scheduler.commands.last, 'cancelSchedule');
     expect(scheduler.scheduled.length, scheduledBefore);
+    // 关闭提醒才允许清掉已送达的通知。
+    expect(scheduler.clearCount, 1);
   });
 
   testWidgets('改时间到 07:30：旧排期取消、新排期按 07:30（AC-09）', (
@@ -259,7 +261,9 @@ void main() {
     await settle(tester);
 
     expect(scheduler.scheduled, isEmpty);
-    expect(scheduler.commands.last, 'cancel');
+    expect(scheduler.commands.last, 'cancelSchedule');
+    // 全部完成只是不排下一条，不动已经展示的通知。
+    expect(scheduler.clearCount, 0);
   });
 
   testWidgets('打卡后按最新未完成数重排（AC-11）', (WidgetTester tester) async {
@@ -279,6 +283,8 @@ void main() {
     await settle(tester);
 
     expect(scheduler.current!.body, '今天还有 1 个任务没完成');
+    // 重排只改下一条排期，不清已送达的通知。
+    expect(scheduler.clearCount, 0);
   });
 
   testWidgets('权限被拒：开关回关、出现引导层、无排期（AC-07）', (
@@ -312,7 +318,8 @@ void main() {
     expect(store.enabled, isFalse);
     expect(find.text('需要通知权限'), findsOneWidget);
     expect(scheduler.scheduled, isEmpty);
-    expect(scheduler.commands.last, 'cancel');
+    expect(scheduler.cancelCount, greaterThanOrEqualTo(1));
+    expect(scheduler.clearCount, 1);
 
     // 「暂不开启」只关闭引导层，不打开开关。
     await tester.tap(
@@ -448,7 +455,7 @@ void main() {
     for (int index = 0; index < scheduler.commands.length; index++) {
       if (scheduler.commands[index] == 'schedule') {
         expect(index, greaterThan(0));
-        expect(scheduler.commands[index - 1], 'cancel');
+        expect(scheduler.commands[index - 1], 'cancelSchedule');
       }
     }
     expect(scheduler.scheduled.length, greaterThan(2));

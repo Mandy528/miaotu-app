@@ -144,6 +144,9 @@ class ReminderController extends Notifier<ReminderState> {
     if (!value) {
       state = state.copyWith(enabled: false);
       await _store.writeEnabled(false);
+      // 关闭提醒：取消排期并清掉已送达的通知，彻底安静。
+      await _scheduler.cancelSchedule();
+      await _scheduler.clearNotification();
       await _enqueue(_reschedule);
       return ReminderToggleOutcome.disabled;
     }
@@ -168,8 +171,9 @@ class ReminderController extends Notifier<ReminderState> {
       systemNotificationsOff: systemDisabled,
     );
     await _store.writeEnabled(false);
-    // 权限被拒后不得残留已排期通知（SPEC M5 2.5）。
-    await _scheduler.cancel();
+    // 权限被拒后不得残留排期，也不留已送达的通知（SPEC M5 2.5）。
+    await _scheduler.cancelSchedule();
+    await _scheduler.clearNotification();
     return systemDisabled
         ? ReminderToggleOutcome.systemDisabled
         : ReminderToggleOutcome.denied;
@@ -214,7 +218,7 @@ class ReminderController extends Notifier<ReminderState> {
       return;
     }
     if (!state.enabled) {
-      await _scheduler.cancel();
+      await _scheduler.cancelSchedule();
       if (!_disposed && state.scheduledAt != null) {
         state = state.copyWith(clearScheduled: true);
       }
@@ -227,7 +231,8 @@ class ReminderController extends Notifier<ReminderState> {
       state.minutes,
     );
     // 排期时算出的文案即最终文案，触发时不再回调业务逻辑（SPEC M5 4）。
-    await _scheduler.cancel();
+    // 重排只换「下一条排期」，不动已经展示在通知栏的通知。
+    await _scheduler.cancelSchedule();
     if (_disposed) {
       return;
     }

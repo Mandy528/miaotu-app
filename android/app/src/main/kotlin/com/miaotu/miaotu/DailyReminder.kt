@@ -51,10 +51,17 @@ object DailyReminder {
         setAlarm(context, triggerAt, title, body)
     }
 
-    /** 取消排期并清掉待发标记，不留残余通知。 */
-    fun cancel(context: Context) {
+    /**
+     * 只取消「下一条」排期并清掉待发标记，绝不动已经展示在通知栏的通知。
+     * 重排、全部完成、关闭提醒的排期路径都走这里。
+     */
+    fun cancelSchedule(context: Context) {
         cache(context).edit().putLong(KEY_PENDING_AT, 0L).apply()
         alarmManager(context)?.cancel(firePendingIntent(context, null, null))
+    }
+
+    /** 清除已送达并停留在通知栏的通知：仅关闭开关或权限被拒时调用。 */
+    fun clearNotification(context: Context) {
         notificationManager(context)?.cancel(NOTIFICATION_ID)
     }
 

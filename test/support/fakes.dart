@@ -223,8 +223,13 @@ class FakeReminderScheduler implements ReminderScheduler {
   final List<String> commands = <String>[];
   final StreamController<void> _open = StreamController<void>.broadcast();
 
+  /// 只取消下一条排期的次数。
   int get cancelCount =>
-      commands.where((String command) => command == 'cancel').length;
+      commands.where((String command) => command == 'cancelSchedule').length;
+
+  /// 清除已送达通知的次数：只有关闭开关 / 权限被拒才允许出现。
+  int get clearCount =>
+      commands.where((String command) => command == 'clearNotification').length;
 
   /// 当前唯一排期：先取消再排的语义下，最后一条就是唯一一条。
   ScheduledNotice? get current => scheduled.isEmpty ? null : scheduled.last;
@@ -245,8 +250,13 @@ class FakeReminderScheduler implements ReminderScheduler {
   }
 
   @override
-  Future<void> cancel() async {
-    commands.add('cancel');
+  Future<void> cancelSchedule() async {
+    commands.add('cancelSchedule');
+  }
+
+  @override
+  Future<void> clearNotification() async {
+    commands.add('clearNotification');
   }
 
   /// 模拟用户点击提醒通知。

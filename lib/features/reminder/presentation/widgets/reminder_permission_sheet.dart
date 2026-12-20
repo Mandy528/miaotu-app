@@ -69,7 +69,7 @@ class _ReminderPermissionSheet extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSpacing.page),
               child: Text(
-                '系统尚未允许喵途发送通知，开启后才能按时提醒你。',
+                '系统尚未允许喵途发送通知；若已允许仍收不到提醒，可能是系统限制了喵途的后台活动，可在系统设置中放开。',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 15,

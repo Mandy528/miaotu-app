@@ -317,6 +317,8 @@ void main() {
     expect(tester.widget<AppSwitch>(reminderSwitch).value, isFalse);
     expect(store.enabled, isFalse);
     expect(find.text('需要通知权限'), findsOneWidget);
+    // 后台活动限制只在引导层说明一次，没有第二个弹窗。
+    expect(find.textContaining('后台活动'), findsOneWidget);
     expect(scheduler.scheduled, isEmpty);
     expect(scheduler.cancelCount, greaterThanOrEqualTo(1));
     expect(scheduler.clearCount, 1);
@@ -327,6 +329,14 @@ void main() {
     );
     await settle(tester);
     expect(find.text('需要通知权限'), findsNothing);
+    expect(tester.widget<AppSwitch>(reminderSwitch).value, isFalse);
+
+    // 再次主动打开：只弹引导层说明，不重复索权、不叠第二个弹窗。
+    await tester.tap(reminderSwitch);
+    await settle(tester);
+    expect(permission.requestCount, 1);
+    expect(find.text('需要通知权限'), findsOneWidget);
+    expect(find.textContaining('后台活动'), findsOneWidget);
     expect(tester.widget<AppSwitch>(reminderSwitch).value, isFalse);
   });
 

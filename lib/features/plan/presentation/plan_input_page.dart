@@ -9,6 +9,7 @@ import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../../../core/utils/date_format.dart';
+import '../../profile/application/ai_config_focus.dart';
 import '../application/plan_controller.dart';
 
 /// P-08 需求输入：考试内容 + 截止日期 → 生成计划（Mock AI）。
@@ -45,7 +46,7 @@ class _PlanInputPageState extends ConsumerState<PlanInputPage> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final String examContent = _examController.text.trim();
     final String? ddl = _ddl;
     final String? examError = examContent.isEmpty ? '请输入考试内容' : null;
@@ -57,9 +58,17 @@ class _PlanInputPageState extends ConsumerState<PlanInputPage> {
     if (examError != null || ddlError != null || ddl == null) {
       return;
     }
-    ref
+    final PlanSubmitResult result = await ref
         .read(planControllerProvider.notifier)
         .startGeneration(PlanRequest(examContent: examContent, ddl: ddl));
+    if (!mounted) {
+      return;
+    }
+    if (result == PlanSubmitResult.needsAiConfig) {
+      // 未配置：提示后跳「我的」，已填内容原样保留（SPEC M4 2.1）。
+      guideToAiConfig(context, ref);
+      return;
+    }
     context.push('/plan/generating');
   }
 

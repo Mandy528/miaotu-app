@@ -4,16 +4,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/network/ai_client.dart';
 import '../../../core/network/ai_models.dart';
+import '../../../core/submission/submission_failure.dart';
+import '../../profile/application/ai_config_controller.dart';
+import '../../submission/application/submission_queue_controller.dart';
 import '../../wrong_book/domain/wrong_question.dart';
 import '../domain/qa_message.dart';
+
+/// 发送结果：页面据此决定是否清空输入、是否跳去补配置。
+enum QaSendResult {
+  /// 已发出并等待回答。
+  sent,
+
+  /// 已入队，联网后自动重试。
+  queued,
+
+  /// 未配置 AI：不发请求、不入队，页面跳去「我的」。
+  needsAiConfig,
+
+  /// 空输入或解答中，忽略本次操作。
+  ignored,
+}
 
 /// 单会话状态：消息只在内存，重建应用即清空（SPEC M3 2.1）。
 @immutable
 class QaState {
-  const QaState({
-    this.messages = const <QaMessage>[],
-    this.answering = false,
-  });
+  const QaState({this.messages = const <QaMessage>[], this.answering = false});
 
   final List<QaMessage> messages;
 
@@ -43,30 +58,30 @@ class QaController extends Notifier<QaState> {
     return const QaState();
   }
 
-  /// 文字提问：追加使用者消息与占位回答后调用 AI。
-  Future<void> sendText(String text) async {
+  /// 文字提问：先过一次统一判定，再决定发请求、入队或引导配置。
+  Future<QaSendResult> sendText(String text) async {
     final String trimmed = text.trim();
     if (trimmed.isEmpty || state.answering) {
-      return;
+      return QaSendResult.ignored;
     }
-    await _send(QaRequest(text: trimmed, source: WrongQuestionSource.text));
+    return _submit(QaRequest(text: trimmed, source: WrongQuestionSource.text));
   }
 
   /// 图片提问：拍照 / 相册选图后立即以缩略图气泡发出，正文可为空。
-  Future<void> sendImage({
+  Future<QaSendResult> sendImage({
     required Uint8List bytes,
     required WrongQuestionSource source,
     String text = '',
   }) async {
     if (state.answering) {
-      return;
+      return QaSendResult.ignored;
     }
-    await _send(
+    return _submit(
       QaRequest(text: text.trim(), source: source, imageBytes: bytes),
     );
   }
 
-  /// 重试：只重发失败的那条请求，不新增使用者消息（SPEC M3 2.1）。
+  /// 重试：失败的那条原位重发，不新增使用者消息（SPEC M3 2.1、M4 2.1）。
   Future<void> retry() async {
     if (state.answering) {
       return;
@@ -78,30 +93,97 @@ class QaController extends Notifier<QaState> {
     if (index < 0) {
       return;
     }
-    final QaRequest request = (messages[index] as QaErrorMessage).request;
+    final QaErrorMessage error = messages[index] as QaErrorMessage;
+    final int? queueId = error.queueId;
+    if (queueId != null) {
+      await _retryQueued(index, queueId, error);
+      return;
+    }
     final List<QaMessage> replaced = <QaMessage>[...messages];
     replaced[index] = const QaPendingMessage();
     state = state.copyWith(messages: replaced, answering: true);
-    await _answer(request);
+    await _answer(error.request);
+  }
+
+  /// 队列记录的手动重试：气泡先回到排队态，由队列决定结果。
+  Future<void> _retryQueued(
+    int index,
+    int queueId,
+    QaErrorMessage error,
+  ) async {
+    final List<QaMessage> replaced = <QaMessage>[...state.messages];
+    replaced[index] = QaQueuedMessage(queueId: queueId);
+    state = state.copyWith(messages: replaced);
+    final bool attempted = await ref
+        .read(submissionQueueControllerProvider.notifier)
+        .retryManually(queueId);
+    if (!attempted && !_disposed) {
+      final List<QaMessage> restored = <QaMessage>[...state.messages];
+      if (index < restored.length) {
+        restored[index] = error;
+        state = state.copyWith(messages: restored);
+      }
+    }
+  }
+
+  Future<QaSendResult> _submit(QaRequest request) async {
+    final SubmissionFailureKind? failure = SubmissionJudge.precheck(
+      configured: ref.read(aiConfigReadyProvider),
+      online: ref.read(networkOnlineProvider),
+    );
+    if (failure == SubmissionFailureKind.notConfigured) {
+      return QaSendResult.needsAiConfig;
+    }
+    if (failure == SubmissionFailureKind.offline) {
+      await _enqueue(request);
+      return QaSendResult.queued;
+    }
+    await _send(request);
+    return QaSendResult.sent;
+  }
+
+  /// 断网：写队列并记临时图片路径，会话内用排队气泡代替回答。
+  Future<void> _enqueue(QaRequest request) async {
+    final Uint8List? bytes = request.imageBytes;
+    final String? imagePath = bytes == null
+        ? null
+        : await ref.read(appDependenciesProvider).tempImageStore.save(bytes);
+    final int id = await ref
+        .read(submissionQueueControllerProvider.notifier)
+        .enqueueQa(request: request, imagePath: imagePath);
+    if (_disposed) {
+      return;
+    }
+    state = state.copyWith(
+      messages: <QaMessage>[
+        ...state.messages,
+        _userMessage(request),
+        QaQueuedMessage(queueId: id),
+      ],
+    );
   }
 
   Future<void> _send(QaRequest request) async {
     state = state.copyWith(
       messages: <QaMessage>[
         ...state.messages,
-        QaUserMessage(
-          text: request.text,
-          source: request.source,
-          imageBytes: request.imageBytes,
-          imageKey: request.imageBytes == null
-              ? null
-              : 'qa-image-${state.messages.length}',
-        ),
+        _userMessage(request),
         const QaPendingMessage(),
       ],
       answering: true,
     );
     await _answer(request);
+  }
+
+  QaUserMessage _userMessage(QaRequest request) {
+    return QaUserMessage(
+      text: request.text,
+      source: request.source,
+      imageBytes: request.imageBytes,
+      imageKey: request.imageBytes == null
+          ? null
+          : 'qa-image-${state.messages.length}',
+    );
   }
 
   Future<void> _answer(QaRequest request) async {
@@ -112,7 +194,6 @@ class QaController extends Notifier<QaState> {
       if (_disposed) {
         return;
       }
-      // 题干一律取自契约 questionText：缺失即解析失败，不用原文字兜底。
       state = state.copyWith(
         messages: _replacePending(
           QaAnswerMessage(
@@ -129,11 +210,76 @@ class QaController extends Notifier<QaState> {
       }
       state = state.copyWith(
         messages: _replacePending(
-          QaErrorMessage(reason: '解答失败，请重试', request: request),
+          QaErrorMessage(
+            reason: SubmissionCopy.failureMessage(
+              SubmissionFailureKind.callFailed,
+              SubmissionTarget.qa,
+            ),
+            request: request,
+          ),
         ),
         answering: false,
       );
     }
+  }
+
+  /// 队列里的提问成功了：有排队气泡就原位替换，重启后没有气泡则补回一问一答。
+  void onQueuedAnswerCompleted({
+    required int queueId,
+    required QaRequest request,
+    required QaAnswer answer,
+  }) {
+    final QaAnswerMessage message = QaAnswerMessage(
+      answer: answer,
+      questionText: answer.questionText,
+      source: request.source,
+    );
+    final int index = state.messages.lastIndexWhere(
+      (QaMessage item) =>
+          (item is QaQueuedMessage && item.queueId == queueId) ||
+          (item is QaErrorMessage && item.queueId == queueId),
+    );
+    if (index >= 0) {
+      final List<QaMessage> messages = <QaMessage>[...state.messages];
+      messages[index] = message;
+      state = state.copyWith(messages: messages);
+      return;
+    }
+    state = state.copyWith(
+      messages: <QaMessage>[
+        ...state.messages,
+        if (!state.messages.any(
+          (QaMessage item) =>
+              item is QaUserMessage && item.text == request.text,
+        ))
+          _userMessage(request),
+        message,
+      ],
+    );
+  }
+
+  /// 队列自动重试达上限：排队气泡改为可手动重试的失败气泡。
+  void onQueuedAttemptFailed({
+    required int queueId,
+    required QaRequest request,
+    required bool exhausted,
+  }) {
+    if (!exhausted) {
+      return;
+    }
+    final int index = state.messages.lastIndexWhere(
+      (QaMessage item) => item is QaQueuedMessage && item.queueId == queueId,
+    );
+    if (index < 0) {
+      return;
+    }
+    final List<QaMessage> messages = <QaMessage>[...state.messages];
+    messages[index] = QaErrorMessage(
+      reason: SubmissionCopy.queueExhausted,
+      request: request,
+      queueId: queueId,
+    );
+    state = state.copyWith(messages: messages);
   }
 
   /// 占位回答永远在末尾；成功或失败都在原位替换，不改变消息顺序。

@@ -7,6 +7,7 @@ import '../../../core/ui/app_ip_image.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
+import '../../profile/application/ai_config_focus.dart';
 import '../../wrong_book/application/wrong_book_controller.dart';
 import '../../wrong_book/domain/wrong_question.dart';
 import '../application/qa_controller.dart';
@@ -53,10 +54,29 @@ class _QaPageState extends ConsumerState<QaPage> {
     if (text.trim().isEmpty || ref.read(qaControllerProvider).answering) {
       return;
     }
+    // 先清空输入，未配置时再原样填回，保证返回时内容还在（AC-02）。
     _input.clear();
     setState(() {});
-    await ref.read(qaControllerProvider.notifier).sendText(text);
-    _scrollToLatest();
+    final QaSendResult result = await ref
+        .read(qaControllerProvider.notifier)
+        .sendText(text);
+    if (!mounted) {
+      return;
+    }
+    switch (result) {
+      case QaSendResult.needsAiConfig:
+        _input.text = text;
+        setState(() {});
+        guideToAiConfig(context, ref);
+        return;
+      case QaSendResult.ignored:
+        _input.text = text;
+        setState(() {});
+        return;
+      case QaSendResult.sent:
+      case QaSendResult.queued:
+        _scrollToLatest();
+    }
   }
 
   Future<void> _pick(QuestionImageSource source) async {
@@ -70,7 +90,7 @@ class _QaPageState extends ConsumerState<QaPage> {
     if (picked == null || !mounted) {
       return;
     }
-    await ref
+    final QaSendResult result = await ref
         .read(qaControllerProvider.notifier)
         .sendImage(
           bytes: picked.bytes,
@@ -78,7 +98,16 @@ class _QaPageState extends ConsumerState<QaPage> {
               ? WrongQuestionSource.photo
               : WrongQuestionSource.album,
         );
-    _scrollToLatest();
+    if (!mounted) {
+      return;
+    }
+    if (result == QaSendResult.needsAiConfig) {
+      guideToAiConfig(context, ref);
+      return;
+    }
+    if (result != QaSendResult.ignored) {
+      _scrollToLatest();
+    }
   }
 
   /// 录入错题库：先取最新分类，再打开选择/新建弹层；成功用 Toast 提示分类名。
@@ -94,9 +123,7 @@ class _QaPageState extends ConsumerState<QaPage> {
     if (categoryName == null || !mounted) {
       return;
     }
-    ref
-        .read(toastControllerProvider.notifier)
-        .show('已加入「$categoryName」');
+    ref.read(toastControllerProvider.notifier).show('已加入「$categoryName」');
   }
 
   void _scrollToLatest() {
@@ -127,9 +154,8 @@ class _QaPageState extends ConsumerState<QaPage> {
                       controller: _scroll,
                       padding: const EdgeInsets.all(AppSpacing.page),
                       itemCount: state.messages.length,
-                      separatorBuilder:
-                          (BuildContext context, int index) =>
-                              const SizedBox(height: 12),
+                      separatorBuilder: (BuildContext context, int index) =>
+                          const SizedBox(height: 12),
                       itemBuilder: (BuildContext context, int index) {
                         return _buildMessage(state.messages[index]);
                       },
@@ -150,7 +176,11 @@ class _QaPageState extends ConsumerState<QaPage> {
 
   Widget _buildMessage(QaMessage message) {
     switch (message) {
-      case QaUserMessage(:final String text, :final imageBytes, :final imageKey):
+      case QaUserMessage(
+        :final String text,
+        :final imageBytes,
+        :final imageKey,
+      ):
         if (imageBytes != null) {
           return QaUserImageBubble(
             imageKey: imageKey ?? 'qa-image',
@@ -160,6 +190,8 @@ class _QaPageState extends ConsumerState<QaPage> {
         return QaUserTextBubble(text: text);
       case QaPendingMessage():
         return const QaPendingBubble();
+      case QaQueuedMessage():
+        return const QaQueuedBubble();
       case QaAnswerMessage():
         return QaAnswerCard(
           answer: message.answer,

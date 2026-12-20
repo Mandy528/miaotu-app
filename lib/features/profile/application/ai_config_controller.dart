@@ -115,3 +115,17 @@ class AiConfigController extends Notifier<AiConfigState> {
 final NotifierProvider<AiConfigController, AiConfigState>
 aiConfigControllerProvider =
     NotifierProvider<AiConfigController, AiConfigState>(AiConfigController.new);
+
+/// 未配置判定：三项配置任一为空即视为未配置（SPEC M4 2.1）。
+final Provider<bool> aiConfigReadyProvider = Provider<bool>((Ref ref) {
+  final ApiConfig config = ref
+      .watch(
+        aiConfigControllerProvider.select(
+          (AiConfigState state) => state.config,
+        ),
+      )
+      .trimmed();
+  return config.baseUrl.isNotEmpty &&
+      config.model.isNotEmpty &&
+      config.apiKey.isNotEmpty;
+});

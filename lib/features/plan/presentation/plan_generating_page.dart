@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_queued_bubble.dart';
 import '../../../core/ui/app_text_button.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
@@ -81,6 +82,11 @@ class _PlanGeneratingPageState extends ConsumerState<PlanGeneratingPage> {
                             onRetry: () => ref
                                 .read(planControllerProvider.notifier)
                                 .retry(),
+                          )
+                        : state.stage == PlanFlowStage.queued
+                        ? const Align(
+                            alignment: Alignment.centerLeft,
+                            child: AppQueuedBubble(),
                           )
                         : const _GeneratingView(),
                   ),

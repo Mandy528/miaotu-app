@@ -1,13 +1,15 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:miaotu/core/media/question_image_picker.dart';
 import 'package:miaotu/core/media/temp_image_store.dart';
 import 'package:miaotu/core/network/ai_client.dart';
 import 'package:miaotu/core/network/ai_models.dart';
 import 'package:miaotu/core/network/ai_response_parser.dart';
 import 'package:miaotu/core/network/network_status.dart';
+import 'package:miaotu/core/notifications/reminder_platform.dart';
 import 'package:miaotu/core/storage/config_store.dart';
+import 'package:miaotu/core/storage/reminder_store.dart';
 
 /// 记录写入情况的偏好存储替身：保存分流断言依赖这里的痕迹。
 class FakeConfigStore implements ConfigStore {
@@ -199,4 +201,145 @@ class ScriptedAiClient implements AiClient {
     _planCalls += 1;
     return AiResponseParser.parsePlan(planResponses[index]);
   }
+}
+
+/// 一条被排期的提醒，供测试断言「排了什么、文案是什么」。
+@immutable
+class ScheduledNotice {
+  const ScheduledNotice({
+    required this.triggerAt,
+    required this.title,
+    required this.body,
+  });
+
+  final DateTime triggerAt;
+  final String title;
+  final String body;
+}
+
+/// 提醒调度替身：只记录指令，不实际发通知（SPEC M5 5.1）。
+class FakeReminderScheduler implements ReminderScheduler {
+  final List<ScheduledNotice> scheduled = <ScheduledNotice>[];
+  final List<String> commands = <String>[];
+  final StreamController<void> _open = StreamController<void>.broadcast();
+
+  /// 只取消下一条排期的次数。
+  int get cancelCount =>
+      commands.where((String command) => command == 'cancelSchedule').length;
+
+  /// 清除已送达通知的次数：只有关闭开关 / 权限被拒才允许出现。
+  int get clearCount =>
+      commands.where((String command) => command == 'clearNotification').length;
+
+  /// 当前唯一排期：先取消再排的语义下，最后一条就是唯一一条。
+  ScheduledNotice? get current => scheduled.isEmpty ? null : scheduled.last;
+
+  @override
+  Stream<void> get onOpenRequested => _open.stream;
+
+  @override
+  Future<void> schedule({
+    required DateTime triggerAt,
+    required String title,
+    required String body,
+  }) async {
+    commands.add('schedule');
+    scheduled.add(
+      ScheduledNotice(triggerAt: triggerAt, title: title, body: body),
+    );
+  }
+
+  @override
+  Future<void> cancelSchedule() async {
+    commands.add('cancelSchedule');
+  }
+
+  @override
+  Future<void> clearNotification() async {
+    commands.add('clearNotification');
+  }
+
+  /// 模拟用户点击提醒通知。
+  void requestOpen() => _open.add(null);
+}
+
+/// 通知权限替身：可指定申请前后的系统状态。
+class FakeNotificationPermissionGateway
+    implements NotificationPermissionGateway {
+  FakeNotificationPermissionGateway({
+    this.status = NotificationPermission.granted,
+    this.afterRequest,
+  });
+
+  /// 当前系统状态；[request] 之后会更新成 [afterRequest]（未指定则不变）。
+  NotificationPermission status;
+  NotificationPermission? afterRequest;
+  int requestCount = 0;
+  int openSettingsCount = 0;
+
+  @override
+  Future<NotificationPermission> check() async => status;
+
+  @override
+  Future<NotificationPermission> request() async {
+    requestCount += 1;
+    final NotificationPermission? next = afterRequest;
+    if (next != null) {
+      status = next;
+    }
+    return status;
+  }
+
+  @override
+  Future<void> openSettings() async {
+    openSettingsCount += 1;
+  }
+}
+
+/// 提醒配置替身：记录写入，供「重启恢复」用例复用同一份存储。
+class FakeReminderSettingsStore implements ReminderSettingsStore {
+  FakeReminderSettingsStore({this.enabled, this.minutes});
+
+  bool? enabled;
+  int? minutes;
+  final List<String> writes = <String>[];
+
+  @override
+  Future<bool?> readEnabled() async => enabled;
+
+  @override
+  Future<int?> readMinutes() async => minutes;
+
+  @override
+  Future<void> writeEnabled(bool value) async {
+    enabled = value;
+    writes.add('enabled');
+  }
+
+  @override
+  Future<void> writeMinutes(int value) async {
+    minutes = value;
+    writes.add('minutes');
+  }
+}
+
+/// 时钟替身：固定「现在」，并可模拟系统改时间 / 切时区事件。
+class FakeReminderClock implements ReminderClock {
+  FakeReminderClock({required this.current});
+
+  final StreamController<void> _changed = StreamController<void>.broadcast();
+  DateTime current;
+
+  @override
+  DateTime now() => current;
+
+  @override
+  Stream<void> get onTimeChanged => _changed.stream;
+
+  void setNow(DateTime value) {
+    current = value;
+  }
+
+  /// 模拟系统时间或时区变化：提醒应按本地时间重排。
+  void fireTimeChanged() => _changed.add(null);
 }

@@ -653,4 +653,56 @@ void main() {
     await goBack(tester);
     expect(find.text('考研英语'), findsOneWidget, reason: '删除只删题目，分类保留');
   });
+
+  testWidgets('P-07 小屏 320 宽：顶栏「退出」与进度不重叠且各自完整可见', (
+    WidgetTester tester,
+  ) async {
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      physicalSize: const Size(320 * 3, 568 * 3),
+    );
+    final int category = await seedCategory(tester, dependencies, '考研英语');
+    await seedQuestion(
+      tester,
+      dependencies,
+      categoryId: category,
+      text: '第一题',
+      createdAt: 1000,
+    );
+    await seedQuestion(
+      tester,
+      dependencies,
+      categoryId: category,
+      text: '第二题',
+      createdAt: 2000,
+    );
+
+    await openCategory(tester, category);
+    await tester.tap(find.byKey(const ValueKey<String>('review-entry')));
+    await tester.pumpAndSettle();
+
+    void expectNoOverlap(String where) {
+      final Rect exit = tester.getRect(
+        find.byKey(const ValueKey<String>('review-exit')),
+      );
+      final Rect progress = tester.getRect(
+        find.byKey(const ValueKey<String>('review-progress')),
+      );
+      expect(exit.overlaps(progress), isFalse, reason: where);
+      expect(
+        progress.left,
+        greaterThanOrEqualTo(exit.right),
+        reason: '$where：进度不得压到「退出」',
+      );
+      expect(progress.right, lessThanOrEqualTo(320), reason: '$where：进度不得出屏');
+      expect(find.text('退出'), findsOneWidget);
+      expect(find.text('第 1 / 2'), findsOneWidget);
+    }
+
+    expectNoOverlap('题干态');
+
+    await tester.tap(find.byKey(const ValueKey<String>('review-reveal')));
+    await tester.pumpAndSettle();
+    expectNoOverlap('答案态');
+  });
 }

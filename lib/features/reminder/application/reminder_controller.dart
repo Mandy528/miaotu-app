@@ -78,6 +78,10 @@ class ReminderController extends Notifier<ReminderState> {
   late ReminderSettingsStore _store;
   bool _disposed = false;
 
+  /// 系统权限框每个应用会话只发起一次：被拒后不再反复索权，
+  /// 只由用户主动打开开关带出引导层说明（产品口径 2026-12-20）。
+  bool _permissionRequested = false;
+
   /// 串行队列：多次触发重排时按顺序「取消 → 排一条」，不交叉执行。
   Future<void> _tail = Future<void>.value();
 
@@ -152,7 +156,8 @@ class ReminderController extends Notifier<ReminderState> {
     }
 
     NotificationPermission permission = await _permission.check();
-    if (permission == NotificationPermission.denied) {
+    if (permission == NotificationPermission.denied && !_permissionRequested) {
+      _permissionRequested = true;
       permission = await _permission.request();
     }
     if (_disposed) {

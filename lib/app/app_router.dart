@@ -12,6 +12,7 @@ import '../features/profile/presentation/profile_page.dart';
 import '../features/qa/presentation/qa_page.dart';
 import '../features/wrong_book/presentation/question_detail_page.dart';
 import '../features/wrong_book/presentation/question_list_page.dart';
+import '../features/wrong_book/presentation/review_page.dart';
 import '../features/wrong_book/presentation/wrong_book_page.dart';
 import 'app_shell.dart';
 
@@ -129,6 +130,17 @@ GoRouter createAppRouter({GlobalKey<NavigatorState>? rootNavigatorKey}) {
               child: QuestionDetailPage(
                 questionId:
                     int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+              ),
+            ),
+      ),
+      GoRoute(
+        path: '/wrong-book/review/:categoryId',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            MaterialPage<void>(
+              child: ReviewPage(
+                categoryId:
+                    int.tryParse(state.pathParameters['categoryId'] ?? '') ?? 0,
               ),
             ),
       ),

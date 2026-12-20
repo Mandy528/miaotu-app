@@ -46,6 +46,8 @@ class WrongQuestion {
     required this.shouldSave,
     required this.source,
     required this.createdAt,
+    this.mastered = false,
+    this.masteredAt,
   });
 
   final int id;
@@ -60,6 +62,26 @@ class WrongQuestion {
 
   /// 收录时间，毫秒时间戳；列表按它倒序。
   final int createdAt;
+
+  /// 掌握状态唯一事实来源（SPEC M6 2.4）：列表筛选、复习范围、详情文案都读它。
+  final bool mastered;
+
+  /// 标记为已掌握的时间，未掌握时为 null。
+  final int? masteredAt;
+}
+
+/// 某分类下两种掌握状态的数量：由数据库实时聚合，不缓存（SPEC M6 2.1）。
+@immutable
+class WrongQuestionCounts {
+  const WrongQuestionCounts({required this.unmastered, required this.mastered});
+
+  static const WrongQuestionCounts empty = WrongQuestionCounts(
+    unmastered: 0,
+    mastered: 0,
+  );
+
+  final int unmastered;
+  final int mastered;
 }
 
 /// 待录入的错题内容：由一条 AI 回答生成，落库时补齐分类与时间。

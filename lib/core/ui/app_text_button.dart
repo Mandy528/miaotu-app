@@ -9,6 +9,7 @@ class AppTextButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.fontSize = 15,
+    this.enabled = true,
   });
 
   final String label;
@@ -17,20 +18,24 @@ class AppTextButton extends StatelessWidget {
   /// 顶部导航右侧的小号文字按钮用 13（P-11「重新生成」）。
   final double fontSize;
 
+  /// 置灰不可点（P-05「开始复习」在无未掌握题时）。
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      enabled: enabled,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
+        onTap: enabled ? onPressed : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
             label,
             style: AppTextStyles.bodyMedium.copyWith(
               fontSize: fontSize,
-              color: AppColors.primaryDeep,
+              color: enabled ? AppColors.primaryDeep : AppColors.textTertiary,
             ),
           ),
         ),

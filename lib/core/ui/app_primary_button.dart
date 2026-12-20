@@ -10,11 +10,19 @@ class AppPrimaryButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.expand = false,
+    this.background,
+    this.foreground,
   });
 
   final String label;
   final VoidCallback onPressed;
   final bool expand;
+
+  /// 不可逆操作（删除确认）用 error 底区分；默认主色。
+  final Color? background;
+
+  /// 默认深色文字；压深色底时由调用方指定浅色文字。
+  final Color? foreground;
 
   @override
   State<AppPrimaryButton> createState() => _AppPrimaryButtonState();
@@ -27,7 +35,7 @@ class _AppPrimaryButtonState extends State<AppPrimaryButton> {
   Widget build(BuildContext context) {
     final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
     final Widget button = Material(
-      color: AppColors.primary,
+      color: widget.background ?? AppColors.primary,
       borderRadius: BorderRadius.circular(AppRadius.control),
       child: InkWell(
         onTap: widget.onPressed,
@@ -43,7 +51,9 @@ class _AppPrimaryButtonState extends State<AppPrimaryButton> {
           alignment: Alignment.center,
           child: Text(
             widget.label,
-            style: AppTextStyles.bodyMedium,
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: widget.foreground ?? AppColors.textPrimary,
+            ),
             textAlign: TextAlign.center,
           ),
         ),

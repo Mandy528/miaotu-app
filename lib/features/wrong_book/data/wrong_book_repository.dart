@@ -79,18 +79,96 @@ GROUP BY c.id, c.name
     });
   }
 
-  /// 题目列表：按收录时间倒序；题干返回完整原文，截断只在展示层做。
-  Future<List<WrongQuestion>> loadQuestions(int categoryId) async {
+  /// 题目列表：按掌握状态筛选，收录时间倒序；题干返回完整原文，截断只在展示层做。
+  Future<List<WrongQuestion>> loadQuestions({
+    required int categoryId,
+    required bool mastered,
+  }) async {
     final Database database = await _database.open();
     final List<Map<String, Object?>> rows = await database.query(
       'wrong_questions',
-      where: 'category_id = ?',
-      whereArgs: <Object?>[categoryId],
+      where: 'category_id = ? AND mastered = ?',
+      whereArgs: <Object?>[categoryId, mastered ? 1 : 0],
       orderBy: 'created_at DESC, id DESC',
     );
     return <WrongQuestion>[
       for (final Map<String, Object?> row in rows) _toQuestion(row),
     ];
+  }
+
+  /// 复习范围：当前分类的未掌握题，收录时间升序、同时间按 id 升序（SPEC M6 2.2）。
+  Future<List<WrongQuestion>> loadReviewQuestions(int categoryId) async {
+    final Database database = await _database.open();
+    final List<Map<String, Object?>> rows = await database.query(
+      'wrong_questions',
+      where: 'category_id = ? AND mastered = 0',
+      whereArgs: <Object?>[categoryId],
+      orderBy: 'created_at ASC, id ASC',
+    );
+    return <WrongQuestion>[
+      for (final Map<String, Object?> row in rows) _toQuestion(row),
+    ];
+  }
+
+  /// 两种掌握状态的数量：一次聚合，列表胶囊直接读它。
+  Future<WrongQuestionCounts> loadCounts(int categoryId) async {
+    final Database database = await _database.open();
+    final List<Map<String, Object?>> rows = await database.rawQuery('''
+SELECT mastered AS mastered, COUNT(*) AS question_count
+FROM wrong_questions
+WHERE category_id = ?
+GROUP BY mastered
+''', <Object?>[categoryId]);
+    int unmastered = 0;
+    int mastered = 0;
+    for (final Map<String, Object?> row in rows) {
+      final int count = (row['question_count'] as int?) ?? 0;
+      if ((row['mastered'] as int?) == 1) {
+        mastered = count;
+      } else {
+        unmastered = count;
+      }
+    }
+    return WrongQuestionCounts(unmastered: unmastered, mastered: mastered);
+  }
+
+  /// 写入掌握状态：记住时同时记时间，取消标记时清空时间（SPEC M6 2.3）。
+  Future<bool> setMastered({required int id, required bool mastered}) async {
+    final Database database = await _database.open();
+    final int rows = await database.update(
+      'wrong_questions',
+      <String, Object?>{
+        'mastered': mastered ? 1 : 0,
+        'mastered_at': mastered ? DateTime.now().millisecondsSinceEpoch : null,
+      },
+      where: 'id = ?',
+      whereArgs: <Object?>[id],
+    );
+    return rows > 0;
+  }
+
+  Future<bool> moveToCategory({
+    required int id,
+    required int categoryId,
+  }) async {
+    final Database database = await _database.open();
+    final int rows = await database.update(
+      'wrong_questions',
+      <String, Object?>{'category_id': categoryId},
+      where: 'id = ?',
+      whereArgs: <Object?>[id],
+    );
+    return rows > 0;
+  }
+
+  Future<bool> deleteQuestion(int id) async {
+    final Database database = await _database.open();
+    final int rows = await database.delete(
+      'wrong_questions',
+      where: 'id = ?',
+      whereArgs: <Object?>[id],
+    );
+    return rows > 0;
   }
 
   Future<WrongQuestion?> loadQuestion(int id) async {
@@ -119,6 +197,8 @@ GROUP BY c.id, c.name
       shouldSave: (row['should_save']! as int) == 1,
       source: WrongQuestionSource.fromDb(row['source_type']! as String),
       createdAt: row['created_at']! as int,
+      mastered: (row['mastered'] as int?) == 1,
+      masteredAt: row['mastered_at'] as int?,
     );
   }
 }

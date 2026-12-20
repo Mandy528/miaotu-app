@@ -3,7 +3,9 @@ import 'package:sqflite/sqflite.dart';
 /// 数据库结构以 docs/facts/database-schema.md 为唯一依据（SPEC 7.1）。
 abstract final class DatabaseSchema {
   static const String databaseName = 'miaotu.db';
-  static const int version = 1;
+
+  /// 1.2.0 起为 2：wrong_questions 增加 mastered / mastered_at 与索引。
+  static const int version = 2;
 
   static const List<String> tableNames = <String>[
     'categories',
@@ -20,6 +22,7 @@ abstract final class DatabaseSchema {
     'idx_plan_tasks_plan',
     'idx_checkin_date',
     'idx_pending_status',
+    'idx_wrong_questions_mastered',
   ];
 
   /// 打开数据库时启用外键（SQLite 默认关闭）。
@@ -48,12 +51,18 @@ CREATE TABLE wrong_questions (
   should_save INTEGER NOT NULL DEFAULT 1,
   source_type TEXT NOT NULL,
   created_at INTEGER NOT NULL,
+  mastered INTEGER NOT NULL DEFAULT 0,
+  mastered_at INTEGER,
   FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
 )
 ''');
     await database.execute(
       'CREATE INDEX idx_wrong_questions_category'
       ' ON wrong_questions(category_id)',
+    );
+    await database.execute(
+      'CREATE INDEX idx_wrong_questions_mastered'
+      ' ON wrong_questions(mastered)',
     );
 
     await database.execute('''
@@ -113,5 +122,27 @@ CREATE TABLE pending_submissions (
     await database.execute(
       'CREATE INDEX idx_pending_status ON pending_submissions(status)',
     );
+  }
+
+  /// 按版本号顺序升级（SPEC M6 2.5）：只加列与索引，不整表重建。
+  /// 抛出的错误由 sqflite 回滚事务并向上传递，应用不会带着半成品结构继续写。
+  static Future<void> migrate(
+    Database database,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await database.execute(
+        'ALTER TABLE wrong_questions ADD COLUMN'
+        ' mastered INTEGER NOT NULL DEFAULT 0',
+      );
+      await database.execute(
+        'ALTER TABLE wrong_questions ADD COLUMN mastered_at INTEGER',
+      );
+      await database.execute(
+        'CREATE INDEX idx_wrong_questions_mastered'
+        ' ON wrong_questions(mastered)',
+      );
+    }
   }
 }

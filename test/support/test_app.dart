@@ -22,15 +22,18 @@ Future<AppDependencies> buildTestDependencies({
   FakeReminderScheduler? reminderScheduler,
   FakeNotificationPermissionGateway? notificationPermission,
   FakeReminderClock? clock,
+  AppDatabase? database,
 }) async {
   return AppDependencies.initialize(
-    database: AppDatabase(
-      // 同 isolate 执行，让组件测试的 fake async 也能直接等待数据库读写；
-      // 关闭单例缓存，避免不同用例共用同一个内存数据库。
-      factory: databaseFactoryFfiNoIsolate,
-      singleInstance: false,
-      resolvePath: () async => inMemoryDatabasePath,
-    ),
+    database:
+        database ??
+        AppDatabase(
+          // 同 isolate 执行，让组件测试的 fake async 也能直接等待数据库读写；
+          // 关闭单例缓存，避免不同用例共用同一个内存数据库。
+          factory: databaseFactoryFfiNoIsolate,
+          singleInstance: false,
+          resolvePath: () async => inMemoryDatabasePath,
+        ),
     configStore: configStore ?? FakeConfigStore.configured(),
     secureKeyStore: secureKeyStore ?? FakeSecureKeyStore.configured(),
     aiClient: aiClient ?? MockAiClient(responses: responses),
@@ -86,6 +89,7 @@ Future<AppDependencies> pumpApp(
   FakeReminderScheduler? reminderScheduler,
   FakeNotificationPermissionGateway? notificationPermission,
   FakeReminderClock? clock,
+  AppDatabase? database,
   Future<void> Function(AppDependencies dependencies)? seed,
   bool aiConfigured = true,
   Size physicalSize = const Size(390 * 3, 844 * 3),
@@ -112,6 +116,7 @@ Future<AppDependencies> pumpApp(
       reminderScheduler: reminderScheduler,
       notificationPermission: notificationPermission,
       clock: clock,
+      database: database,
     );
     if (seed != null) {
       await seed(dependencies);

@@ -61,12 +61,26 @@ final class QaAnswerMessage extends QaMessage {
   static const String _separator = ' · ';
 }
 
+/// 已入队的提问：断网时写入待提交队列，联网后自动重试并原位替换（SPEC M4 2.2）。
+final class QaQueuedMessage extends QaMessage {
+  const QaQueuedMessage({required this.queueId});
+
+  final int queueId;
+}
+
 /// 失败回答：携带原请求，重试时复用，不重复追加使用者消息。
 final class QaErrorMessage extends QaMessage {
-  const QaErrorMessage({required this.reason, required this.request});
+  const QaErrorMessage({
+    required this.reason,
+    required this.request,
+    this.queueId,
+  });
 
   final String reason;
   final QaRequest request;
+
+  /// 来自队列的记录：重试交给队列手动重试，不直接重发请求。
+  final int? queueId;
 }
 
 /// 一次提问的原始内容，失败后按原样重发。

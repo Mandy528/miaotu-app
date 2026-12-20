@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 网络状态只读系统连接事件，用于离线排队与联网续跑（SPEC M4 4）。 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application
         android:label="喵途"
         android:name="${applicationName}"

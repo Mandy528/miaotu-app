@@ -1,7 +1,7 @@
 name: miaotu
 description: "喵途 —— 手机端学习小助手"
 publish_to: "none"
-version: 0.3.0+5
+version: 1.0.0+6
 
 environment:
   sdk: ^3.14.0
@@ -17,6 +17,7 @@ dependencies:
   lucide_icons_flutter: ^4.0.5
   material_ui: ^1.13.0
   image_picker: ^1.2.4
+  path_provider: ^2.1.7
 
 dev_dependencies:
   flutter_test:

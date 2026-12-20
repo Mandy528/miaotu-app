@@ -13,6 +13,8 @@ Future<String?> showAppDatePicker(
   return showModalBottomSheet<String>(
     context: context,
     backgroundColor: Colors.transparent,
+    // 小屏上日历也不截断：按内容撑高，超过可用高度时内部滚动。
+    isScrollControlled: true,
     builder: (BuildContext context) {
       return _AppDatePickerSheet(initialDate: initialDate, title: title);
     },
@@ -71,84 +73,89 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
 
     return Container(
       padding: EdgeInsets.only(bottom: safeBottom),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
       decoration: const BoxDecoration(
         color: AppColors.bg,
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppRadius.sheetTop),
         ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const SizedBox(height: 8),
-          Container(
-            width: 32,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.divider,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(widget.title, style: AppTextStyles.navEmphasis),
-          const SizedBox(height: 4),
-          Row(
-            children: <Widget>[
-              _MonthChevron(
-                key: const ValueKey<String>('date-picker-prev'),
-                icon: LucideIcons.chevronLeft,
-                semanticsLabel: '上个月',
-                onTap: () => _changeMonth(-1),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const SizedBox(height: 8),
+            Container(
+              width: 32,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.divider,
+                borderRadius: BorderRadius.circular(2),
               ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    '${_month.year}年${_month.month}月',
-                    style: AppTextStyles.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            Text(widget.title, style: AppTextStyles.navEmphasis),
+            const SizedBox(height: 4),
+            Row(
+              children: <Widget>[
+                _MonthChevron(
+                  key: const ValueKey<String>('date-picker-prev'),
+                  icon: LucideIcons.chevronLeft,
+                  semanticsLabel: '上个月',
+                  onTap: () => _changeMonth(-1),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      '${_month.year}年${_month.month}月',
+                      style: AppTextStyles.bodyMedium,
+                    ),
                   ),
                 ),
-              ),
-              _MonthChevron(
-                key: const ValueKey<String>('date-picker-next'),
-                icon: LucideIcons.chevronRight,
-                semanticsLabel: '下个月',
-                onTap: () => _changeMonth(1),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
-            child: Row(
-              children: <Widget>[
-                for (final String weekday in _weekdays)
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        weekday,
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.textTertiary,
+                _MonthChevron(
+                  key: const ValueKey<String>('date-picker-next'),
+                  icon: LucideIcons.chevronRight,
+                  semanticsLabel: '下个月',
+                  onTap: () => _changeMonth(1),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+              child: Row(
+                children: <Widget>[
+                  for (final String weekday in _weekdays)
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          weekday,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textTertiary,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          for (int row = 0; row < rows; row++)
-            Row(
-              children: <Widget>[
-                for (int column = 0; column < 7; column++)
-                  Expanded(
-                    child: _dayCell(
-                      index: row * 7 + column - leadingBlanks + 1,
-                      daysInMonth: daysInMonth,
+            const SizedBox(height: 4),
+            for (int row = 0; row < rows; row++)
+              Row(
+                children: <Widget>[
+                  for (int column = 0; column < 7; column++)
+                    Expanded(
+                      child: _dayCell(
+                        index: row * 7 + column - leadingBlanks + 1,
+                        daysInMonth: daysInMonth,
+                      ),
                     ),
-                  ),
-              ],
-            ),
-          const SizedBox(height: 8),
-        ],
+                ],
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

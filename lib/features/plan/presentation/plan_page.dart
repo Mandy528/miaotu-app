@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/submission/submission_failure.dart';
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_ip_image.dart';
 import '../../../core/ui/app_list_row.dart';
@@ -36,6 +38,17 @@ class PlanPage extends ConsumerWidget {
                 AppSpacing.section,
               ),
               children: <Widget>[
+                if (state.readyNotice) ...<Widget>[
+                  _PlanReadyBanner(
+                    onTap: () {
+                      ref
+                          .read(planControllerProvider.notifier)
+                          .consumeReadyNotice();
+                      context.push('/plan/preview');
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.page),
+                ],
                 if (plan != null) ...<Widget>[
                   _PlanOverviewCard(plan: plan, today: state.today),
                   const SizedBox(height: AppSpacing.page),
@@ -61,6 +74,50 @@ class PlanPage extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 计划页顶部一次性提示：恢复网络后队列生成成功、且用户已不在生成流程内时出现。
+/// 样式沿用 P-08 的浅底提示条，不新造卡片或按钮（SPEC M4 4）。
+class _PlanReadyBanner extends StatelessWidget {
+  const _PlanReadyBanner({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        key: const ValueKey<String>('plan-ready-banner'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(AppRadius.control),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  SubmissionCopy.planReady,
+                  style: AppTextStyles.auxiliary.copyWith(
+                    color: AppColors.primaryDeep,
+                  ),
+                ),
+              ),
+              const Icon(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: AppColors.primaryDeep,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

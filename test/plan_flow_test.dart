@@ -341,7 +341,12 @@ void main() {
     await tester.tap(find.text('查看计划详情'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('重新生成'));
+    // 重新生成从详情右上「更多」进入（SPEC M7 2.2）。
+    await tester.tap(find.byKey(const ValueKey<String>('plan-more-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('plan-action-regenerate')),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('已有一份计划，采纳新计划后会覆盖它'), findsOneWidget);
@@ -480,11 +485,13 @@ void main() {
     expect(find.text('1 / 2'), findsOneWidget);
   });
 
-  testWidgets('AC-13/AC-14/AC-15 重启保持、记录页累计与补卡回改', (WidgetTester tester) async {
+  testWidgets('AC-13/AC-14/AC-15 重启保持、记录页累计与状态回改', (WidgetTester tester) async {
+    // M7 起「昨天未完成」会在启动时被自动重排到今天（见 plan_adjust_test），
+    // 这里用两条今天的任务验证重启保持与记录页改状态本身。
     final String plan = buildPlanJson(<Map<String, Object?>>[
       planPhase('打基础', <Map<String, String>>[
-        planTask(yesterday, '昨天任务'),
         planTask(today, '今天任务 A'),
+        planTask(today, '今天任务 B'),
       ]),
     ]);
     final AppDependencies dependencies = await pumpApp(
@@ -496,6 +503,7 @@ void main() {
     await tapTab(tester, '首页');
     final int taskA = await taskIdOf(tester, dependencies, '今天任务 A');
     await tapCheckin(tester, taskId: taskA, status: CheckinStatus.done);
+    expect(find.text('1 / 2'), findsOneWidget);
 
     // 重建应用根：计划与打卡都从数据库恢复。
     await tester.pumpWidget(const SizedBox.shrink());
@@ -504,28 +512,23 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('1 / 1'), findsOneWidget);
+    expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('今天任务 A'), findsOneWidget);
+    expect(find.text('今天任务 B'), findsOneWidget);
 
     await openRecords(tester);
     expect(find.text('累计完成'), findsOneWidget);
     expect(find.text('/ 2 项'), findsOneWidget);
     final String todayLabel = AppDate.recordGroupLabel(today, today);
-    final String yesterdayLabel = AppDate.recordGroupLabel(yesterday, today);
     expect(find.text(todayLabel), findsOneWidget);
-    expect(find.text(yesterdayLabel), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text(todayLabel)).dy,
-      lessThan(tester.getTopLeft(find.text(yesterdayLabel)).dy),
-    );
 
-    // 补卡：点整行 → 选择完成。
-    final int yesterdayTask = await taskIdOf(tester, dependencies, '昨天任务');
-    await tester.tap(find.byKey(ValueKey<String>('record-row-$yesterdayTask')));
+    // 改状态：点整行 → 选择完成。
+    final int taskB = await taskIdOf(tester, dependencies, '今天任务 B');
+    await tester.tap(find.byKey(ValueKey<String>('record-row-$taskB')));
     await tester.pumpAndSettle();
     expect(find.text('打卡状态'), findsOneWidget);
     await tester.tap(
-      find.byKey(ValueKey<String>('status-option-$yesterdayTask-done')),
+      find.byKey(ValueKey<String>('status-option-$taskB-done')),
     );
     await tester.pumpAndSettle();
 
@@ -536,16 +539,16 @@ void main() {
         tester,
         dependencies,
         'SELECT status FROM checkin_records WHERE task_id = ?',
-        <Object?>[yesterdayTask],
+        <Object?>[taskB],
       )).single['status'],
       'done',
     );
 
-    // 回改：把补的卡改回未完成。
-    await tester.tap(find.byKey(ValueKey<String>('record-row-$yesterdayTask')));
+    // 回改：把刚改的卡改回未完成。
+    await tester.tap(find.byKey(ValueKey<String>('record-row-$taskB')));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(ValueKey<String>('status-option-$yesterdayTask-pending')),
+      find.byKey(ValueKey<String>('status-option-$taskB-pending')),
     );
     await tester.pumpAndSettle();
     expect(
@@ -553,7 +556,7 @@ void main() {
         tester,
         dependencies,
         'SELECT status FROM checkin_records WHERE task_id = ?',
-        <Object?>[yesterdayTask],
+        <Object?>[taskB],
       )).single['status'],
       'pending',
     );
@@ -572,9 +575,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('计划详情'), findsOneWidget);
-    // 顶部导航需占满整行：标题居中且不与右侧「重新生成」重叠。
+    // 顶部导航需占满整行：标题居中且不与右侧「更多」重叠。
     final Rect titleRect = tester.getRect(find.text('计划详情'));
-    final Rect actionRect = tester.getRect(find.text('重新生成'));
+    final Rect actionRect = tester.getRect(
+      find.byKey(const ValueKey<String>('plan-more-button')),
+    );
     expect(titleRect.overlaps(actionRect), isFalse);
     expect(titleRect.center.dx, closeTo(195, 1));
     expect(find.text('考研英语一'), findsOneWidget);
@@ -585,7 +590,14 @@ void main() {
     expect(find.text('完成'), findsNothing);
     expect(find.text('部分完成'), findsNothing);
 
-    await tester.tap(find.text('重新生成'));
+    // 右上「更多」含按进度重排与重新生成，重新生成仍进原有覆盖流程。
+    await tester.tap(find.byKey(const ValueKey<String>('plan-more-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('按进度重排'), findsOneWidget);
+    expect(find.text('重新生成'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('plan-action-regenerate')),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('已有一份计划，采纳新计划后会覆盖它'), findsOneWidget);

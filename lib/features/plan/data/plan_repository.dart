@@ -1,9 +1,17 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/db/app_database.dart';
 import '../domain/checkin_status.dart';
+import '../domain/plan_adjust.dart';
 import '../domain/plan_draft_model.dart';
 import '../domain/plan_models.dart';
+
+/// 已打卡任务被改期或删除：锁定写在数据层，任何入口都绕不过（SPEC M7 4）。
+class PlanTaskLockedException implements Exception {
+  const PlanTaskLockedException();
+}
 
 /// 计划与打卡的唯一数据访问点；每次打开都复用应用根注入的同一数据库。
 class PlanRepository {
@@ -59,7 +67,56 @@ ORDER BY t.date ASC, t.sort_order ASC, t.id ASC
                 : CheckinStatus.fromDb(row['checkin_status']),
           ),
       ],
+      declaredPhases: _parseDeclaredPhases(plan['raw_plan_json']),
     );
+  }
+
+  /// 从 `plans.raw_plan_json` 还原阶段声明：只取阶段名与原始日期区间，
+  /// 用于「任务被删空后阶段标题仍在」（SPEC M7 2.6）。解析失败按无声明处理。
+  List<PlanDeclaredPhase> _parseDeclaredPhases(Object? rawJson) {
+    if (rawJson is! String || rawJson.isEmpty) {
+      return const <PlanDeclaredPhase>[];
+    }
+    try {
+      final Object? decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, Object?>) {
+        return const <PlanDeclaredPhase>[];
+      }
+      final Object? phases = decoded['phases'];
+      if (phases is! List<Object?>) {
+        return const <PlanDeclaredPhase>[];
+      }
+      final List<PlanDeclaredPhase> declared = <PlanDeclaredPhase>[];
+      for (final Object? phase in phases) {
+        if (phase is! Map<String, Object?>) {
+          continue;
+        }
+        final Object? tasks = phase['tasks'];
+        if (tasks is! List<Object?>) {
+          continue;
+        }
+        final List<String> dates = <String>[
+          for (final Object? task in tasks)
+            if (task is Map<String, Object?> && task['date'] is String)
+              task['date']! as String,
+        ]..sort();
+        if (dates.isEmpty) {
+          continue;
+        }
+        declared.add(
+          PlanDeclaredPhase(
+            name: phase['name'] is String && (phase['name']! as String).isNotEmpty
+                ? phase['name']! as String
+                : null,
+            start: dates.first,
+            end: dates.last,
+          ),
+        );
+      }
+      return declared;
+    } catch (_) {
+      return const <PlanDeclaredPhase>[];
+    }
   }
 
   /// 采纳计划：单事务（SPEC M2 2.4）。覆盖时先清空旧计划的任务与打卡，
@@ -120,5 +177,99 @@ ORDER BY t.date ASC, t.sort_order ASC, t.id ASC
       'status': status.dbValue,
       'updated_at': DateTime.now().millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// 自动重排批量落库：只改日期与阶段，不动标题、阶段标题与截止日。
+  Future<void> applyTaskDates(List<PlanTaskDateChange> changes) async {
+    if (changes.isEmpty) {
+      return;
+    }
+    final Database database = await _database.open();
+    await database.transaction((Transaction transaction) async {
+      final Batch batch = transaction.batch();
+      for (final PlanTaskDateChange change in changes) {
+        batch.update(
+          'plan_tasks',
+          <String, Object?>{'date': change.date, 'phase': change.phase},
+          where: 'id = ?',
+          whereArgs: <Object?>[change.id],
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  /// 手动改期：已打卡任务在数据层直接拒绝。
+  Future<void> moveTask({
+    required int taskId,
+    required String date,
+    required String? phase,
+  }) async {
+    final Database database = await _database.open();
+    if (await _isCheckinLocked(database, taskId)) {
+      throw const PlanTaskLockedException();
+    }
+    await database.update(
+      'plan_tasks',
+      <String, Object?>{'date': date, 'phase': phase},
+      where: 'id = ?',
+      whereArgs: <Object?>[taskId],
+    );
+  }
+
+  /// 编辑标题：只改文字，不涉及日期与阶段。
+  Future<void> renameTask({required int taskId, required String title}) async {
+    final Database database = await _database.open();
+    await database.update(
+      'plan_tasks',
+      <String, Object?>{'title': title},
+      where: 'id = ?',
+      whereArgs: <Object?>[taskId],
+    );
+  }
+
+  /// 新增任务：阶段由调用方按日期推导；同日追加到队尾。
+  Future<void> insertTask({
+    required int planId,
+    required String date,
+    required String? phase,
+    required String title,
+  }) async {
+    final Database database = await _database.open();
+    final List<Map<String, Object?>> rows = await database.rawQuery(
+      'SELECT MAX(sort_order) AS last_order FROM plan_tasks'
+      ' WHERE plan_id = ? AND date = ?',
+      <Object?>[planId, date],
+    );
+    final int sortOrder = (Sqflite.firstIntValue(rows) ?? -1) + 1;
+    await database.insert('plan_tasks', <String, Object?>{
+      'plan_id': planId,
+      'date': date,
+      'phase': phase,
+      'title': title,
+      'sort_order': sortOrder,
+    });
+  }
+
+  /// 删除任务：仅未打卡任务可删，打卡记录随外键级联删除。
+  Future<void> deleteTask(int taskId) async {
+    final Database database = await _database.open();
+    if (await _isCheckinLocked(database, taskId)) {
+      throw const PlanTaskLockedException();
+    }
+    await database.delete(
+      'plan_tasks',
+      where: 'id = ?',
+      whereArgs: <Object?>[taskId],
+    );
+  }
+
+  /// 已打卡锁定口径：该任务存在任意一条 done 记录（partial 仍算未完成）。
+  Future<bool> _isCheckinLocked(Database database, int taskId) async {
+    final List<Map<String, Object?>> rows = await database.rawQuery(
+      'SELECT COUNT(*) FROM checkin_records WHERE task_id = ? AND status = ?',
+      <Object?>[taskId, CheckinStatus.done.dbValue],
+    );
+    return (Sqflite.firstIntValue(rows) ?? 0) > 0;
   }
 }

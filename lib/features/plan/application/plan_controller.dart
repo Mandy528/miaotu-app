@@ -7,12 +7,16 @@ import '../../../app/app_dependencies.dart';
 import '../../../app/providers.dart';
 import '../../../core/network/ai_client.dart';
 import '../../../core/network/ai_models.dart';
+import '../../../core/notifications/reminder_platform.dart';
+import '../../../core/storage/plan_adjust_store.dart';
 import '../../../core/submission/submission_failure.dart';
+import '../../../core/ui/app_toast.dart';
 import '../../../core/utils/date_format.dart';
 import '../../profile/application/ai_config_controller.dart';
 import '../../submission/application/submission_queue_controller.dart';
 import '../data/plan_repository.dart';
 import '../domain/checkin_status.dart';
+import '../domain/plan_adjust.dart';
 import '../domain/plan_draft_model.dart';
 import '../domain/plan_models.dart';
 
@@ -47,6 +51,7 @@ class PlanState {
     this.failureMessage,
     this.queuedSubmissionId,
     this.readyNotice = false,
+    this.rescheduledToday = false,
   });
 
   /// 当前本地日期 `YYYY-MM-DD`，跨零点后由 [PlanController.syncToday] 重算。
@@ -64,7 +69,16 @@ class PlanState {
   /// 计划页顶部的一次性提示「计划已生成，去查看」（SPEC M4 2.2）。
   final bool readyNotice;
 
+  /// 今天是否真的发生过自动/手动重排：只有日期实际变化才为真（SPEC M7 2.1）。
+  final bool rescheduledToday;
+
   bool get hasPlan => plan != null;
+
+  /// 截止日已过：不重排，详情显示「计划已过期，请重新生成」。
+  bool get planExpired {
+    final ActivePlan? current = plan;
+    return current != null && current.ddl.compareTo(today) < 0;
+  }
 
   List<PlanTaskEntry> get todayTasks =>
       plan?.tasksOn(today) ?? const <PlanTaskEntry>[];
@@ -93,6 +107,7 @@ class PlanState {
     int? queuedSubmissionId,
     bool clearQueuedSubmission = false,
     bool? readyNotice,
+    bool? rescheduledToday,
   }) {
     return PlanState(
       today: today ?? this.today,
@@ -108,24 +123,43 @@ class PlanState {
           ? null
           : (queuedSubmissionId ?? this.queuedSubmissionId),
       readyNotice: readyNotice ?? this.readyNotice,
+      rescheduledToday: rescheduledToday ?? this.rescheduledToday,
     );
   }
 }
 
 class PlanController extends Notifier<PlanState> {
+  /// 任务标题上限：超长截断输入，不报错（SPEC M7 2.4）。
+  static const int titleMaxLength = 60;
+
   late PlanRepository _repository;
   late AiClient _aiClient;
+  late ReminderClock _clock;
+  late PlanAdjustStore _adjustStore;
   bool _disposed = false;
+
+  String _today() => AppDate.iso(_clock.now());
 
   @override
   PlanState build() {
     final AppDependencies dependencies = ref.watch(appDependenciesProvider);
     _repository = PlanRepository(dependencies.database);
     _aiClient = dependencies.aiClient;
+    _clock = dependencies.clock;
+    _adjustStore = dependencies.planAdjustStore;
     _disposed = false;
     ref.onDispose(() => _disposed = true);
-    Future<void>.microtask(reload);
-    return PlanState(today: AppDate.today());
+    Future<void>.microtask(_initialize);
+    return PlanState(today: _today());
+  }
+
+  /// 启动顺序：先做当天首次自动重排（静默、不阻塞），再读计划。
+  Future<void> _initialize() async {
+    await _reorderIfNeeded();
+    if (_disposed) {
+      return;
+    }
+    await reload();
   }
 
   /// 从数据库重新读取当前计划；首页、计划页、详情页、记录页共用这一份数据。
@@ -148,14 +182,208 @@ class PlanController extends Notifier<PlanState> {
     }
   }
 
-  /// 跨零点重算「今天」；日期变化时重新加载今日任务。
+  /// 跨零点重算「今天」；日期变化时先按新日期重排，再重新加载今日任务。
   Future<void> syncToday() async {
-    final String today = AppDate.today();
+    final String today = _today();
     if (today == state.today) {
       return;
     }
-    state = state.copyWith(today: today);
+    state = state.copyWith(today: today, rescheduledToday: false);
+    await _reorderIfNeeded();
+    if (_disposed) {
+      return;
+    }
     await reload();
+  }
+
+  /// 每天首次进入 App 的静默重排：同一天不重复执行，失败不阻塞页面（SPEC M7 2.1）。
+  Future<void> _reorderIfNeeded() async {
+    try {
+      final ActivePlan? plan = await _repository.loadActivePlan();
+      if (plan == null || _disposed) {
+        return;
+      }
+      final String? lastDate = await _adjustStore.readLastReorderDate(plan.id);
+      if (lastDate == state.today) {
+        return;
+      }
+      await _applyReorder(plan);
+    } catch (_) {
+      // 静默失败：不弹窗、不打断首页渲染。
+    }
+  }
+
+  /// 重排并落库：只写日期实际变化的条目，幂等标记写进偏好存储。
+  Future<PlanReorderResult?> _applyReorder(ActivePlan plan) async {
+    final PlanReorderResult result = computeReorder(
+      plan: plan,
+      today: state.today,
+    );
+    if (result.expired) {
+      return result;
+    }
+    await _repository.applyTaskDates(result.changes);
+    await _adjustStore.writeLastReorderDate(plan.id, state.today);
+    if (_disposed) {
+      return result;
+    }
+    if (result.changed) {
+      state = state.copyWith(rescheduledToday: true);
+    }
+    return result;
+  }
+
+  /// 详情页「更多 → 按进度重排」：用户主动触发，不受当天幂等限制。
+  Future<PlanAdjustOutcome> reorderByProgress() async {
+    final ActivePlan? plan = state.plan;
+    if (plan == null) {
+      return PlanAdjustOutcome.failed;
+    }
+    PlanReorderResult? result;
+    try {
+      result = await _applyReorder(plan);
+    } catch (_) {
+      result = null;
+    }
+    if (!_disposed) {
+      await reload();
+    }
+    if (result == null) {
+      _toast(PlanAdjustCopy.failed);
+      return PlanAdjustOutcome.failed;
+    }
+    if (result.expired) {
+      _toast(PlanAdjustCopy.expired);
+      return PlanAdjustOutcome.expired;
+    }
+    _toast(result.changed ? PlanAdjustCopy.reordered : PlanAdjustCopy.noChange);
+    return PlanAdjustOutcome.done;
+  }
+
+  /// 手动改期：范围限「今天 ~ 截止日」，阶段归属随日期重新推导。
+  Future<PlanAdjustOutcome> moveTask({
+    required int taskId,
+    required String date,
+  }) async {
+    final ActivePlan? plan = state.plan;
+    if (plan == null) {
+      return PlanAdjustOutcome.failed;
+    }
+    final String target = date.trim();
+    if (target.compareTo(state.today) < 0 || target.compareTo(plan.ddl) > 0) {
+      _toast(PlanAdjustCopy.invalidDate);
+      return PlanAdjustOutcome.invalid;
+    }
+    try {
+      await _repository.moveTask(
+        taskId: taskId,
+        date: target,
+        phase: phaseNameForDate(plan.phaseRanges(), target),
+      );
+    } on PlanTaskLockedException {
+      _toast(PlanAdjustCopy.locked);
+      return PlanAdjustOutcome.locked;
+    } catch (_) {
+      _toast(PlanAdjustCopy.failed);
+      return PlanAdjustOutcome.failed;
+    }
+    if (!_disposed) {
+      await reload();
+    }
+    return PlanAdjustOutcome.done;
+  }
+
+  /// 编辑标题：去首尾空格后不可为空，最长 60 字。
+  Future<PlanAdjustOutcome> renameTask({
+    required int taskId,
+    required String title,
+  }) async {
+    final String normalized = normalizeTitle(title);
+    if (normalized.isEmpty) {
+      _toast(PlanAdjustCopy.invalidTitle);
+      return PlanAdjustOutcome.invalid;
+    }
+    try {
+      await _repository.renameTask(taskId: taskId, title: normalized);
+    } catch (_) {
+      _toast(PlanAdjustCopy.failed);
+      return PlanAdjustOutcome.failed;
+    }
+    if (!_disposed) {
+      await reload();
+    }
+    _toast(PlanAdjustCopy.saved);
+    return PlanAdjustOutcome.done;
+  }
+
+  /// 新增任务：只填标题与日期，阶段由日期推断。
+  Future<PlanAdjustOutcome> addTask({
+    required String title,
+    required String date,
+  }) async {
+    final ActivePlan? plan = state.plan;
+    if (plan == null) {
+      return PlanAdjustOutcome.failed;
+    }
+    final String normalized = normalizeTitle(title);
+    if (normalized.isEmpty) {
+      _toast(PlanAdjustCopy.invalidTitle);
+      return PlanAdjustOutcome.invalid;
+    }
+    final String target = date.trim();
+    if (target.compareTo(state.today) < 0 || target.compareTo(plan.ddl) > 0) {
+      _toast(PlanAdjustCopy.invalidDate);
+      return PlanAdjustOutcome.invalid;
+    }
+    try {
+      await _repository.insertTask(
+        planId: plan.id,
+        date: target,
+        phase: phaseNameForDate(plan.phaseRanges(), target),
+        title: normalized,
+      );
+    } catch (_) {
+      _toast(PlanAdjustCopy.failed);
+      return PlanAdjustOutcome.failed;
+    }
+    if (!_disposed) {
+      await reload();
+    }
+    _toast(PlanAdjustCopy.added);
+    return PlanAdjustOutcome.done;
+  }
+
+  /// 删除任务：已打卡任务在数据层拒绝，删完从详情与首页一起消失。
+  Future<PlanAdjustOutcome> deleteTask({required int taskId}) async {
+    try {
+      await _repository.deleteTask(taskId);
+    } on PlanTaskLockedException {
+      _toast(PlanAdjustCopy.locked);
+      return PlanAdjustOutcome.locked;
+    } catch (_) {
+      _toast(PlanAdjustCopy.failed);
+      return PlanAdjustOutcome.failed;
+    }
+    if (!_disposed) {
+      await reload();
+    }
+    return PlanAdjustOutcome.done;
+  }
+
+  /// 标题统一口径：去首尾空格 + 超长截断（输入与提交都走这里）。
+  static String normalizeTitle(String value) {
+    final String trimmed = value.trim();
+    if (trimmed.length <= titleMaxLength) {
+      return trimmed;
+    }
+    return trimmed.substring(0, titleMaxLength);
+  }
+
+  void _toast(String message) {
+    if (_disposed) {
+      return;
+    }
+    ref.read(toastControllerProvider.notifier).show(message);
   }
 
   /// 需求输入提交后按统一判定分流：未配置交给页面引导，断网入队，其余直接生成。

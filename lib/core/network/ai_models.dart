@@ -63,3 +63,39 @@ class PlanTask {
   final String date;
   final String title;
 }
+
+/// 一次笔记整理请求：文字与图片至少一项非空（SPEC M8 2.2）。
+/// 图片只随请求存在，不写库、不留长期文件。
+@immutable
+class NoteRequestInput {
+  const NoteRequestInput({this.text = '', this.imageBytes});
+
+  final String text;
+  final Uint8List? imageBytes;
+
+  bool get hasImage => imageBytes != null;
+
+  bool get isEmpty => text.trim().isEmpty && imageBytes == null;
+}
+
+/// 笔记契约：标题 + 分节（小标题 + 要点）+ 关键词，三段缺一即失败（SPEC M8 2.2）。
+@immutable
+class NoteDraft {
+  const NoteDraft({
+    required this.title,
+    required this.sections,
+    required this.keywords,
+  });
+
+  final String title;
+  final List<NoteSection> sections;
+  final List<String> keywords;
+}
+
+@immutable
+class NoteSection {
+  const NoteSection({required this.heading, required this.points});
+
+  final String heading;
+  final List<String> points;
+}

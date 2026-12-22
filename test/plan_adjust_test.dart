@@ -730,6 +730,8 @@ void main() {
         'plan_tasks',
         'checkin_records',
         'pending_submissions',
+        // 1.4.0 的 notes 表（M8 新增），M7 自身的改动仍不新增表。
+        'notes',
       },
     );
 
@@ -756,7 +758,8 @@ void main() {
       dependencies,
       'PRAGMA user_version',
     );
-    expect(version.single['user_version'], 2);
+    // 1.4.0 起库版本为 3（新增 notes 表），M7 自身的结构未变。
+    expect(version.single['user_version'], 3);
   });
 
   testWidgets('P1-1 采纳时越界任务压到截止日', (WidgetTester tester) async {

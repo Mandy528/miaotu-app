@@ -153,30 +153,44 @@ class FakeQuestionImagePicker implements QuestionImagePicker {
   }
 }
 
-/// 按脚本依次返回答疑 / 计划原始 JSON 的 AI 客户端：
+/// 按脚本依次返回答疑 / 计划 / 笔记原始 JSON 的 AI 客户端：
 /// 非法 JSON 与普通 Mock 一样走真实解析链路并抛 [AiParseException]。
 class ScriptedAiClient implements AiClient {
   ScriptedAiClient({
     this.planResponses = const <String>[],
     List<String>? qaResponses,
+    List<String>? noteResponses,
     this.qaDelay = Duration.zero,
-  }) : qaResponses = qaResponses ?? <String>[MockAiResponses.defaultQaJson];
+    this.noteDelay = Duration.zero,
+  }) : qaResponses = qaResponses ?? <String>[MockAiResponses.defaultQaJson],
+       noteResponses =
+           noteResponses ?? <String>[MockAiResponses.defaultNoteJson];
 
   final List<String> planResponses;
   final List<String> qaResponses;
+  final List<String> noteResponses;
 
   /// 答疑请求的模拟耗时，用于观察「正在解答」占位。
   final Duration qaDelay;
 
+  /// 笔记请求的模拟耗时，用于观察「正在整理笔记」占位。
+  final Duration noteDelay;
+
   /// 最近一次答疑请求，用于断言图片入参与文字入参。
   QaRequestInput? lastQaInput;
 
+  /// 最近一次笔记请求，用于断言图片入参与文字入参。
+  NoteRequestInput? lastNoteInput;
+
   int _planCalls = 0;
   int _qaCalls = 0;
+  int _noteCalls = 0;
 
   int get calls => _planCalls;
 
   int get qaCalls => _qaCalls;
+
+  int get noteCalls => _noteCalls;
 
   @override
   Future<QaAnswer> answerQuestion(QaRequestInput input) async {
@@ -201,6 +215,19 @@ class ScriptedAiClient implements AiClient {
         : planResponses.length - 1;
     _planCalls += 1;
     return AiResponseParser.parsePlan(planResponses[index]);
+  }
+
+  @override
+  Future<NoteDraft> generateNote(NoteRequestInput input) async {
+    lastNoteInput = input;
+    final int index = _noteCalls < noteResponses.length
+        ? _noteCalls
+        : noteResponses.length - 1;
+    _noteCalls += 1;
+    if (noteDelay > Duration.zero) {
+      await Future<void>.delayed(noteDelay);
+    }
+    return AiResponseParser.parseNote(noteResponses[index]);
   }
 }
 

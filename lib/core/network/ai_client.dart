@@ -11,12 +11,16 @@ abstract interface class AiClient {
     required String examContent,
     required String ddl,
   });
+
+  /// 资料整理成笔记：图片以内存字节传入，请求结束即随调用栈丢弃（SPEC M8 2.2）。
+  Future<NoteDraft> generateNote(NoteRequestInput input);
 }
 
 /// Mock 返回的原始 JSON 文本，字段以技术方案契约为准。
 class MockAiResponses {
-  MockAiResponses({this.qa = defaultQaJson, String? plan})
-    : plan = plan ?? buildDefaultPlanJson();
+  MockAiResponses({this.qa = defaultQaJson, String? plan, String? note})
+    : plan = plan ?? buildDefaultPlanJson(),
+      note = note ?? defaultNoteJson;
 
   static const String defaultQaJson = '''
 {
@@ -39,6 +43,29 @@ class MockAiResponses {
   "similarExamples": ["求 f(x)=x²-2x 在 [0,3] 上的最值"],
   "pitfalls": ["只看顶点，漏算区间端点"],
   "shouldSave": true
+}
+''';
+
+  /// 默认笔记样本：合法三段结构，真机导入后可直接看到分节与关键词。
+  static const String defaultNoteJson = '''
+{
+  "title": "二次函数闭区间最值",
+  "sections": [
+    {
+      "heading": "核心方法",
+      "points": [
+        "先把函数配方写成顶点式",
+        "比较顶点与区间两个端点的取值"
+      ]
+    },
+    {
+      "heading": "常见坑",
+      "points": [
+        "只看顶点，漏算区间端点"
+      ]
+    }
+  ],
+  "keywords": ["二次函数", "闭区间", "最值"]
 }
 ''';
 
@@ -66,6 +93,7 @@ class MockAiResponses {
 
   final String qa;
   final String plan;
+  final String note;
 }
 
 /// 开发期 Mock AI：返回合法结构化 JSON 并走真实解析链路。
@@ -106,5 +134,16 @@ class MockAiClient implements AiClient {
       await Future<void>.delayed(latency);
     }
     return AiResponseParser.parsePlan(_resolvedResponses.plan);
+  }
+
+  @override
+  Future<NoteDraft> generateNote(NoteRequestInput input) async {
+    if (input.isEmpty) {
+      throw const AiParseException('资料内容为空');
+    }
+    if (latency > Duration.zero) {
+      await Future<void>.delayed(latency);
+    }
+    return AiResponseParser.parseNote(_resolvedResponses.note);
   }
 }

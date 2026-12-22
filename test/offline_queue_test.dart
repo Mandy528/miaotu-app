@@ -114,7 +114,7 @@ Future<void> submitPlanRequest(
   required String exam,
   required DateTime ddl,
 }) async {
-  await tester.enterText(find.byType(TextField), exam);
+  await tester.enterText(planExamField(), exam);
   await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
   await tester.pumpAndSettle();
   await selectDay(tester, ddl);

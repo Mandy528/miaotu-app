@@ -153,22 +153,28 @@ class FakeQuestionImagePicker implements QuestionImagePicker {
   }
 }
 
-/// 按脚本依次返回答疑 / 计划 / 笔记原始 JSON 的 AI 客户端：
+/// 按脚本依次返回答疑 / 计划 / 笔记 / 方向原始 JSON 的 AI 客户端：
 /// 非法 JSON 与普通 Mock 一样走真实解析链路并抛 [AiParseException]。
 class ScriptedAiClient implements AiClient {
   ScriptedAiClient({
     this.planResponses = const <String>[],
     List<String>? qaResponses,
     List<String>? noteResponses,
+    List<String>? directionResponses,
     this.qaDelay = Duration.zero,
     this.noteDelay = Duration.zero,
+    this.directionDelay = Duration.zero,
   }) : qaResponses = qaResponses ?? <String>[MockAiResponses.defaultQaJson],
        noteResponses =
-           noteResponses ?? <String>[MockAiResponses.defaultNoteJson];
+           noteResponses ?? <String>[MockAiResponses.defaultNoteJson],
+       directionResponses =
+           directionResponses ??
+           <String>[MockAiResponses.defaultDirectionJson];
 
   final List<String> planResponses;
   final List<String> qaResponses;
   final List<String> noteResponses;
+  final List<String> directionResponses;
 
   /// 答疑请求的模拟耗时，用于观察「正在解答」占位。
   final Duration qaDelay;
@@ -176,21 +182,30 @@ class ScriptedAiClient implements AiClient {
   /// 笔记请求的模拟耗时，用于观察「正在整理笔记」占位。
   final Duration noteDelay;
 
+  /// 方向请求的模拟耗时，用于观察「正在解答」占位。
+  final Duration directionDelay;
+
   /// 最近一次答疑请求，用于断言图片入参与文字入参。
   QaRequestInput? lastQaInput;
 
   /// 最近一次笔记请求，用于断言图片入参与文字入参。
   NoteRequestInput? lastNoteInput;
 
+  /// 最近一次方向请求，用于断言图片入参与文字入参。
+  DirectionRequestInput? lastDirectionInput;
+
   int _planCalls = 0;
   int _qaCalls = 0;
   int _noteCalls = 0;
+  int _directionCalls = 0;
 
   int get calls => _planCalls;
 
   int get qaCalls => _qaCalls;
 
   int get noteCalls => _noteCalls;
+
+  int get directionCalls => _directionCalls;
 
   @override
   Future<QaAnswer> answerQuestion(QaRequestInput input) async {
@@ -228,6 +243,19 @@ class ScriptedAiClient implements AiClient {
       await Future<void>.delayed(noteDelay);
     }
     return AiResponseParser.parseNote(noteResponses[index]);
+  }
+
+  @override
+  Future<DirectionAnswer> answerDirection(DirectionRequestInput input) async {
+    lastDirectionInput = input;
+    final int index = _directionCalls < directionResponses.length
+        ? _directionCalls
+        : directionResponses.length - 1;
+    _directionCalls += 1;
+    if (directionDelay > Duration.zero) {
+      await Future<void>.delayed(directionDelay);
+    }
+    return AiResponseParser.parseDirection(directionResponses[index]);
   }
 }
 

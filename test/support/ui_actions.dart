@@ -30,3 +30,15 @@ Color tabIconColor(WidgetTester tester, String label) {
 
 /// 定位「我的」页三个输入框（Base URL / 模型 / API Key）。
 Finder profileField(int index) => find.byType(TextField).at(index);
+
+/// P-08 考试内容输入框：页面另有「补充说明」，按 key 定位（SPEC M9 2.3）。
+Finder planExamField() => find.descendant(
+  of: find.byKey(const ValueKey<String>('plan-exam-field')),
+  matching: find.byType(TextField),
+);
+
+/// P-08 补充说明输入框。
+Finder planNoteField() => find.descendant(
+  of: find.byKey(const ValueKey<String>('plan-note-field')),
+  matching: find.byType(TextField),
+);

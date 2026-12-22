@@ -78,6 +78,38 @@ class NoteRequestInput {
   bool get isEmpty => text.trim().isEmpty && imageBytes == null;
 }
 
+/// 一次方向咨询请求：文字与图片至少一项非空（SPEC M9 2.2）。
+/// 图片只随请求存在，不写库、不留长期文件。
+@immutable
+class DirectionRequestInput {
+  const DirectionRequestInput({this.text = '', this.imageBytes});
+
+  final String text;
+  final Uint8List? imageBytes;
+
+  bool get hasImage => imageBytes != null;
+
+  bool get isEmpty => text.trim().isEmpty && imageBytes == null;
+}
+
+/// 方向契约：固定四段，缺段或类型不符即失败（SPEC M9 2.2）。
+/// 准备路径为有序要点，关键节点与常见误区为无序要点。
+@immutable
+class DirectionAnswer {
+  const DirectionAnswer({
+    required this.conclusion,
+    required this.path,
+    required this.milestones,
+    required this.pitfalls,
+  });
+
+  /// 一句话结论。
+  final String conclusion;
+  final List<String> path;
+  final List<String> milestones;
+  final List<String> pitfalls;
+}
+
 /// 笔记契约：标题 + 分节（小标题 + 要点）+ 关键词，三段缺一即失败（SPEC M8 2.2）。
 @immutable
 class NoteDraft {

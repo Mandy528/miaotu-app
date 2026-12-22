@@ -72,7 +72,14 @@ GoRouter createAppRouter({GlobalKey<NavigatorState>? rootNavigatorKey}) {
                   GoRoute(
                     path: 'new',
                     pageBuilder: (BuildContext context, GoRouterState state) =>
-                        const MaterialPage<void>(child: PlanInputPage()),
+                        MaterialPage<void>(
+                          child: PlanInputPage(
+                            // 方向咨询转计划只预填文本，不预填截止日期（SPEC M9 2.3）。
+                            initialExamContent:
+                                state.uri.queryParameters['exam'] ?? '',
+                            initialNote: state.uri.queryParameters['note'] ?? '',
+                          ),
+                        ),
                   ),
                 ],
               ),

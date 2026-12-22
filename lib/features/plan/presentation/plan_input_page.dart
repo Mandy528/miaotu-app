@@ -13,15 +13,31 @@ import '../../profile/application/ai_config_focus.dart';
 import '../application/plan_controller.dart';
 
 /// P-08 需求输入：考试内容 + 截止日期 → 生成计划（Mock AI）。
+/// 「补充说明」为可选描述，方向咨询转过来时预填结论与准备路径（SPEC M9 2.3）。
 class PlanInputPage extends ConsumerStatefulWidget {
-  const PlanInputPage({super.key});
+  const PlanInputPage({
+    super.key,
+    this.initialExamContent = '',
+    this.initialNote = '',
+  });
+
+  /// 预填的考试内容：方向咨询转计划时是使用者问的方向原话。
+  final String initialExamContent;
+
+  /// 预填的补充说明：方向咨询转计划时是结论与准备路径。
+  final String initialNote;
 
   @override
   ConsumerState<PlanInputPage> createState() => _PlanInputPageState();
 }
 
 class _PlanInputPageState extends ConsumerState<PlanInputPage> {
-  final TextEditingController _examController = TextEditingController();
+  late final TextEditingController _examController = TextEditingController(
+    text: widget.initialExamContent,
+  );
+  late final TextEditingController _noteController = TextEditingController(
+    text: widget.initialNote,
+  );
   String? _ddl;
   String? _examError;
   String? _ddlError;
@@ -29,6 +45,7 @@ class _PlanInputPageState extends ConsumerState<PlanInputPage> {
   @override
   void dispose() {
     _examController.dispose();
+    _noteController.dispose();
     super.dispose();
   }
 
@@ -113,6 +130,7 @@ class _PlanInputPageState extends ConsumerState<PlanInputPage> {
                     const SizedBox(height: 20),
                   ],
                   AppTextField(
+                    key: const ValueKey<String>('plan-exam-field'),
                     label: '考试内容',
                     hint: '例如：考研英语一，重点阅读和翻译',
                     controller: _examController,
@@ -126,6 +144,17 @@ class _PlanInputPageState extends ConsumerState<PlanInputPage> {
                         setState(() => _examError = null);
                       }
                     },
+                  ),
+                  const SizedBox(height: 20),
+                  AppTextField(
+                    key: const ValueKey<String>('plan-note-field'),
+                    label: '补充说明',
+                    hint: '可选：补一句重点，比如基础情况、每天能学多久',
+                    controller: _noteController,
+                    maxLines: null,
+                    minLines: null,
+                    height: 96,
+                    textAlignVertical: TextAlignVertical.top,
                   ),
                   const SizedBox(height: 20),
                   Text('截止日期', style: AppTextStyles.auxiliary),

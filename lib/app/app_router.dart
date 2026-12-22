@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/home/presentation/home_page.dart';
+import '../features/notes/presentation/note_detail_page.dart';
+import '../features/notes/presentation/notes_page.dart';
 import '../features/plan/presentation/checkin_records_page.dart';
 import '../features/plan/presentation/plan_detail_page.dart';
 import '../features/plan/presentation/plan_generating_page.dart';
@@ -110,6 +112,19 @@ GoRouter createAppRouter({GlobalKey<NavigatorState>? rootNavigatorKey}) {
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (BuildContext context, GoRouterState state) =>
             const MaterialPage<void>(child: CheckinRecordsPage()),
+      ),
+      // P-14 / P-15 笔记：从「我的」进入的二级页面，不显示底部 Tab（SPEC M8 2.1）。
+      GoRoute(
+        path: '/notes',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            const MaterialPage<void>(child: NotesPage()),
+      ),
+      GoRoute(
+        path: '/notes/detail',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            const MaterialPage<void>(child: NoteDetailPage()),
       ),
       GoRoute(
         path: '/wrong-book/questions/:categoryId',

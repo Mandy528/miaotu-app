@@ -41,10 +41,19 @@ const Map<String, List<String>> expectedColumns = <String, List<String>>{
     'retry_count',
     'created_at',
   ],
+  'notes': <String>[
+    'id',
+    'title',
+    'content',
+    'keywords',
+    'source_type',
+    'created_at',
+    'updated_at',
+  ],
 };
 
 void main() {
-  testWidgets('AC-15/AC-16/AC-17 六表、五索引、外键开启且业务表保持为空', (
+  testWidgets('AC-15/AC-16/AC-17 七表、七索引、外键开启且业务表保持为空', (
     WidgetTester tester,
   ) async {
     final AppDependencies dependencies = await pumpApp(tester);

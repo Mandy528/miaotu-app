@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/ui/app_card.dart';
@@ -9,6 +10,7 @@ import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
+import '../../notes/application/notes_controller.dart';
 import '../../reminder/presentation/widgets/reminder_card.dart';
 import '../application/ai_config_controller.dart';
 import '../application/ai_config_focus.dart';
@@ -173,12 +175,20 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   const SizedBox(height: 24),
                   AppCard(
                     padding: EdgeInsets.zero,
+                    child: _NotesRow(
+                      count: ref.watch(noteCountProvider).value ?? 0,
+                      onTap: () => context.push('/notes'),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  AppCard(
+                    padding: EdgeInsets.zero,
                     child: Column(
                       children: <Widget>[
                         const _InfoRow(
                           icon: LucideIcons.info,
                           title: '关于喵途',
-                          meta: '1.2.1',
+                          meta: '1.4.0',
                         ),
                         Padding(
                           padding: const EdgeInsets.only(left: AppSpacing.page),
@@ -197,6 +207,55 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// P-13 复习笔记入口：图标 + 标题 + 数量 + 箭头，点击进入 P-14（SPEC M8 2.1）。
+class _NotesRow extends StatelessWidget {
+  const _NotesRow({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        key: const ValueKey<String>('profile-notes'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: 56,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+            child: Row(
+              children: <Widget>[
+                const Icon(
+                  LucideIcons.notebookPen,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text('复习笔记', style: AppTextStyles.body),
+                ),
+                Text(
+                  '$count 条',
+                  style: AppTextStyles.auxiliaryTertiary,
+                ),
+                const SizedBox(width: 12),
+                const Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: AppColors.textTertiary,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

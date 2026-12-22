@@ -28,6 +28,46 @@ abstract final class AiResponseParser {
     );
   }
 
+  /// 笔记契约：title / sections[{heading, points[]}] / keywords 三段，
+  /// 缺失或类型不符直接失败，不做字段猜测与补全（SPEC M8 2.2）。
+  static NoteDraft parseNote(String raw) {
+    final Map<String, Object?> json = _decodeObject(raw, 'root');
+    final Object? sectionsValue = json['sections'];
+    if (sectionsValue is! List<Object?> || sectionsValue.isEmpty) {
+      throw const AiParseException('字段 sections 必须是非空数组');
+    }
+    return NoteDraft(
+      title: _string(json, 'title'),
+      sections: <NoteSection>[
+        for (int i = 0; i < sectionsValue.length; i++)
+          _parseNoteSection(sectionsValue[i], 'sections[$i]'),
+      ],
+      keywords: _stringList(json, 'keywords'),
+    );
+  }
+
+  static NoteSection _parseNoteSection(Object? value, String path) {
+    if (value is! Map<String, Object?>) {
+      throw AiParseException('字段 $path 必须是对象');
+    }
+    final Object? pointsValue = value['points'];
+    if (pointsValue is! List<Object?> || pointsValue.isEmpty) {
+      throw AiParseException('字段 $path.points 必须是非空数组');
+    }
+    final List<String> points = <String>[];
+    for (int i = 0; i < pointsValue.length; i++) {
+      final Object? point = pointsValue[i];
+      if (point is! String || point.trim().isEmpty) {
+        throw AiParseException('字段 $path.points[$i] 必须是非空字符串');
+      }
+      points.add(point);
+    }
+    return NoteSection(
+      heading: _string(value, 'heading', path: path),
+      points: points,
+    );
+  }
+
   static PlanDraft parsePlan(String raw) {
     final Map<String, Object?> json = _decodeObject(raw, 'root');
     final Object? phasesValue = json['phases'];

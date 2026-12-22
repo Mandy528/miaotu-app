@@ -13,6 +13,11 @@ class PlanTaskLockedException implements Exception {
   const PlanTaskLockedException();
 }
 
+/// 任务日期超出「今天 ~ 截止日」：数据层同样拒绝，不靠界面兜底（SPEC M7 2.3）。
+class PlanTaskOutOfRangeException implements Exception {
+  const PlanTaskOutOfRangeException();
+}
+
 /// 计划与打卡的唯一数据访问点；每次打开都复用应用根注入的同一数据库。
 class PlanRepository {
   PlanRepository(this._database);
@@ -146,14 +151,16 @@ ORDER BY t.date ASC, t.sort_order ASC, t.id ASC
       final Batch batch = transaction.batch();
       for (final PlanDraftPhase phase in draft.phases) {
         for (final PlanDraftTask task in phase.tasks) {
+          // 计划内任务日期不得晚于截止日：越界压回截止日、任务保留（SPEC M7 2.7）。
+          final String date = task.date.compareTo(ddl) > 0 ? ddl : task.date;
           final int sortOrder = orderByDate.update(
-            task.date,
+            date,
             (int value) => value + 1,
             ifAbsent: () => 0,
           );
           batch.insert('plan_tasks', <String, Object?>{
             'plan_id': planId,
-            'date': task.date,
+            'date': date,
             'phase': phase.name.isEmpty ? null : phase.name,
             'title': task.title,
             'sort_order': sortOrder,
@@ -199,15 +206,20 @@ ORDER BY t.date ASC, t.sort_order ASC, t.id ASC
     });
   }
 
-  /// 手动改期：已打卡任务在数据层直接拒绝。
+  /// 手动改期：已打卡任务与越界日期都在数据层拒绝。
   Future<void> moveTask({
     required int taskId,
     required String date,
     required String? phase,
+    required String today,
   }) async {
     final Database database = await _database.open();
     if (await _isCheckinLocked(database, taskId)) {
       throw const PlanTaskLockedException();
+    }
+    final String? ddl = await _ddlOfTask(database, taskId);
+    if (_isOutOfRange(date: date, today: today, ddl: ddl)) {
+      throw const PlanTaskOutOfRangeException();
     }
     await database.update(
       'plan_tasks',
@@ -234,8 +246,13 @@ ORDER BY t.date ASC, t.sort_order ASC, t.id ASC
     required String date,
     required String? phase,
     required String title,
+    required String today,
   }) async {
     final Database database = await _database.open();
+    final String? ddl = await _ddlOfPlan(database, planId);
+    if (_isOutOfRange(date: date, today: today, ddl: ddl)) {
+      throw const PlanTaskOutOfRangeException();
+    }
     final List<Map<String, Object?>> rows = await database.rawQuery(
       'SELECT MAX(sort_order) AS last_order FROM plan_tasks'
       ' WHERE plan_id = ? AND date = ?',
@@ -249,6 +266,38 @@ ORDER BY t.date ASC, t.sort_order ASC, t.id ASC
       'title': title,
       'sort_order': sortOrder,
     });
+  }
+
+  /// 日期必须落在「今天 ~ 截止日」内；截止日缺失按越界处理。
+  bool _isOutOfRange({
+    required String date,
+    required String today,
+    required String? ddl,
+  }) {
+    if (ddl == null) {
+      return true;
+    }
+    return date.compareTo(today) < 0 || date.compareTo(ddl) > 0;
+  }
+
+  Future<String?> _ddlOfTask(Database database, int taskId) async {
+    final List<Map<String, Object?>> rows = await database.rawQuery(
+      'SELECT p.ddl AS ddl FROM plan_tasks t'
+      ' JOIN plans p ON p.id = t.plan_id WHERE t.id = ?',
+      <Object?>[taskId],
+    );
+    return rows.isEmpty ? null : rows.single['ddl'] as String?;
+  }
+
+  Future<String?> _ddlOfPlan(Database database, int planId) async {
+    final List<Map<String, Object?>> rows = await database.query(
+      'plans',
+      columns: <String>['ddl'],
+      where: 'id = ?',
+      whereArgs: <Object?>[planId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.single['ddl'] as String?;
   }
 
   /// 删除任务：仅未打卡任务可删，打卡记录随外键级联删除。

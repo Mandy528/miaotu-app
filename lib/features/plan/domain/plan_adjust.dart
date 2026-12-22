@@ -36,6 +36,9 @@ abstract final class PlanAdjustCopy {
   /// 详情页顶部状态行。
   static const String reorderedNotice = '今天已按完成情况重排';
   static const String expiredNotice = '计划已过期，请重新生成';
+
+  /// 越界任务被夹到截止日的提示（SPEC M7 2.7）。
+  static String clampedNotice(int count) => '$count 项任务已移到截止日';
 }
 
 /// 一条需要写回的日期变更（只包含日期真的变了的任务）。
@@ -59,11 +62,15 @@ class PlanReorderResult {
     required this.changes,
     this.expired = false,
     this.poolSize = 0,
+    this.clampedCount = 0,
   });
 
   final List<PlanTaskDateChange> changes;
   final bool expired;
   final int poolSize;
+
+  /// 日期晚于截止日、被夹到截止日的任务数（SPEC M7 2.7）。
+  final int clampedCount;
 
   bool get changed => changes.isNotEmpty;
 
@@ -76,6 +83,7 @@ class PlanReorderResult {
 /// - 待排池 = 今天及以前未完成（pending / partial）的任务，已打卡不参与；
 /// - 按原日期升序、同日按任务 id 升序，保持相对顺序；
 /// - 在「今天 ~ 截止日」之间均摊，除不尽时靠前日期多一条；
+/// - 日期晚于截止日的未打卡任务夹到截止日、任务保留（SPEC M7 2.7）；
 /// - 日期没变的任务不写库。
 PlanReorderResult computeReorder({
   required ActivePlan plan,
@@ -87,6 +95,30 @@ PlanReorderResult computeReorder({
       expired: true,
     );
   }
+  // 阶段区间取调整前的快照：阶段归属只由日期推导，不保留「原阶段」。
+  final List<PlanPhaseRange> ranges = plan.phaseRanges();
+
+  // 越界修复优先：已打卡任务不动，避免打卡记录与任务日期脱钩。
+  final List<PlanTaskEntry> beyond = plan.tasks
+      .where(
+        (PlanTaskEntry task) =>
+            task.date.compareTo(plan.ddl) > 0 &&
+            task.status != CheckinStatus.done,
+      )
+      .toList()
+    ..sort((PlanTaskEntry a, PlanTaskEntry b) {
+      final int byDate = a.date.compareTo(b.date);
+      return byDate != 0 ? byDate : a.id.compareTo(b.id);
+    });
+  final List<PlanTaskDateChange> changes = <PlanTaskDateChange>[
+    for (final PlanTaskEntry task in beyond)
+      PlanTaskDateChange(
+        id: task.id,
+        date: plan.ddl,
+        phase: phaseNameForDate(ranges, plan.ddl),
+      ),
+  ];
+
   final List<PlanTaskEntry> pool = plan.tasks
       .where(
         (PlanTaskEntry task) =>
@@ -99,16 +131,16 @@ PlanReorderResult computeReorder({
       return byDate != 0 ? byDate : a.id.compareTo(b.id);
     });
   if (pool.isEmpty) {
-    return PlanReorderResult.none;
+    return PlanReorderResult(
+      changes: changes,
+      clampedCount: beyond.length,
+    );
   }
 
   final int days = AppDate.daysBetween(today, plan.ddl) + 1;
   final int base = pool.length ~/ days;
   final int extra = pool.length % days;
-  // 阶段区间取调整前的快照：阶段归属只由日期推导，不保留「原阶段」。
-  final List<PlanPhaseRange> ranges = plan.phaseRanges();
 
-  final List<PlanTaskDateChange> changes = <PlanTaskDateChange>[];
   int cursor = 0;
   for (int day = 0; day < days && cursor < pool.length; day++) {
     final String date = AppDate.addDays(today, day);
@@ -128,19 +160,37 @@ PlanReorderResult computeReorder({
       );
     }
   }
-  return PlanReorderResult(changes: changes, poolSize: pool.length);
+  return PlanReorderResult(
+    changes: changes,
+    poolSize: pool.length,
+    clampedCount: beyond.length,
+  );
 }
 
-/// 按日期推导阶段名：命中第一个「区间结束不早于该日期」的阶段，
-/// 都命中不了（晚于全部阶段）时归最后一个阶段。
+/// 按日期推导阶段名：日期不在任何区间内时归入日期最接近的阶段，
+/// 完全晚于全部阶段时归最后一个阶段（SPEC M7 2.7）。
 String? phaseNameForDate(List<PlanPhaseRange> ranges, String date) {
   if (ranges.isEmpty) {
     return null;
   }
-  for (final PlanPhaseRange range in ranges) {
-    if (range.covers(date)) {
-      return range.name;
+  PlanPhaseRange nearest = ranges.first;
+  int nearestDistance = _distanceTo(nearest, date);
+  for (final PlanPhaseRange range in ranges.skip(1)) {
+    final int distance = _distanceTo(range, date);
+    if (distance < nearestDistance) {
+      nearest = range;
+      nearestDistance = distance;
     }
   }
-  return ranges.last.name;
+  return nearest.name;
+}
+
+int _distanceTo(PlanPhaseRange range, String date) {
+  if (date.compareTo(range.start) < 0) {
+    return AppDate.daysBetween(date, range.start);
+  }
+  if (date.compareTo(range.end) > 0) {
+    return AppDate.daysBetween(range.end, date);
+  }
+  return 0;
 }

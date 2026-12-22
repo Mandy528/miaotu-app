@@ -229,7 +229,4 @@ class PlanPhaseRange {
   final String? name;
   final String start;
   final String end;
-
-  /// 日期不晚于本阶段区间结束即归本阶段；更早的日期归第一个阶段。
-  bool covers(String date) => date.compareTo(end) <= 0;
 }

@@ -52,6 +52,7 @@ class PlanState {
     this.queuedSubmissionId,
     this.readyNotice = false,
     this.rescheduledToday = false,
+    this.clampedCount = 0,
   });
 
   /// 当前本地日期 `YYYY-MM-DD`，跨零点后由 [PlanController.syncToday] 重算。
@@ -71,6 +72,9 @@ class PlanState {
 
   /// 今天是否真的发生过自动/手动重排：只有日期实际变化才为真（SPEC M7 2.1）。
   final bool rescheduledToday;
+
+  /// 本次越界修复中被夹到截止日的任务数（SPEC M7 2.7）。
+  final int clampedCount;
 
   bool get hasPlan => plan != null;
 
@@ -108,6 +112,7 @@ class PlanState {
     bool clearQueuedSubmission = false,
     bool? readyNotice,
     bool? rescheduledToday,
+    int? clampedCount,
   }) {
     return PlanState(
       today: today ?? this.today,
@@ -124,6 +129,7 @@ class PlanState {
           : (queuedSubmissionId ?? this.queuedSubmissionId),
       readyNotice: readyNotice ?? this.readyNotice,
       rescheduledToday: rescheduledToday ?? this.rescheduledToday,
+      clampedCount: clampedCount ?? this.clampedCount,
     );
   }
 }
@@ -188,7 +194,11 @@ class PlanController extends Notifier<PlanState> {
     if (today == state.today) {
       return;
     }
-    state = state.copyWith(today: today, rescheduledToday: false);
+    state = state.copyWith(
+      today: today,
+      rescheduledToday: false,
+      clampedCount: 0,
+    );
     await _reorderIfNeeded();
     if (_disposed) {
       return;
@@ -228,7 +238,10 @@ class PlanController extends Notifier<PlanState> {
       return result;
     }
     if (result.changed) {
-      state = state.copyWith(rescheduledToday: true);
+      state = state.copyWith(
+        rescheduledToday: true,
+        clampedCount: result.clampedCount,
+      );
     }
     return result;
   }
@@ -279,10 +292,14 @@ class PlanController extends Notifier<PlanState> {
         taskId: taskId,
         date: target,
         phase: phaseNameForDate(plan.phaseRanges(), target),
+        today: state.today,
       );
     } on PlanTaskLockedException {
       _toast(PlanAdjustCopy.locked);
       return PlanAdjustOutcome.locked;
+    } on PlanTaskOutOfRangeException {
+      _toast(PlanAdjustCopy.invalidDate);
+      return PlanAdjustOutcome.invalid;
     } catch (_) {
       _toast(PlanAdjustCopy.failed);
       return PlanAdjustOutcome.failed;
@@ -331,6 +348,10 @@ class PlanController extends Notifier<PlanState> {
       return PlanAdjustOutcome.invalid;
     }
     final String target = date.trim();
+    if (state.planExpired) {
+      _toast(PlanAdjustCopy.expired);
+      return PlanAdjustOutcome.expired;
+    }
     if (target.compareTo(state.today) < 0 || target.compareTo(plan.ddl) > 0) {
       _toast(PlanAdjustCopy.invalidDate);
       return PlanAdjustOutcome.invalid;
@@ -341,7 +362,11 @@ class PlanController extends Notifier<PlanState> {
         date: target,
         phase: phaseNameForDate(plan.phaseRanges(), target),
         title: normalized,
+        today: state.today,
       );
+    } on PlanTaskOutOfRangeException {
+      _toast(PlanAdjustCopy.invalidDate);
+      return PlanAdjustOutcome.invalid;
     } catch (_) {
       _toast(PlanAdjustCopy.failed);
       return PlanAdjustOutcome.failed;

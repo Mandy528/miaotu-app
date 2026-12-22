@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:miaotu/app/app_dependencies.dart';
+import 'package:miaotu/core/network/ai_client.dart';
+import 'package:miaotu/core/ui/design_tokens.dart';
 import 'package:miaotu/core/utils/date_format.dart';
 import 'package:miaotu/features/plan/application/plan_controller.dart';
+import 'package:miaotu/features/plan/data/plan_repository.dart';
 import 'package:miaotu/features/plan/domain/checkin_status.dart';
 import 'package:miaotu/features/plan/domain/plan_adjust.dart';
 import 'package:sqflite/sqflite.dart';
@@ -754,5 +757,246 @@ void main() {
       'PRAGMA user_version',
     );
     expect(version.single['user_version'], 2);
+  });
+
+  testWidgets('P1-1 采纳时越界任务压到截止日', (WidgetTester tester) async {
+    final String plan = jsonEncode(<String, Object?>{
+      'phases': <Object?>[
+        <String, Object?>{
+          'name': '打基础',
+          'tasks': <Object?>[
+            <String, Object?>{'date': today, 'title': '当天任务'},
+            <String, Object?>{'date': tomorrow, 'title': '越界任务'},
+          ],
+        },
+      ],
+    });
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      responses: MockAiResponses(plan: plan),
+    );
+
+    await tapTab(tester, '计划');
+    await tester.tap(find.text('生成计划'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byType(TextField), '考研英语一');
+    await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(ValueKey<String>('date-picker-day-$today')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('生成计划'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('采纳计划'));
+    await tester.pumpAndSettle();
+
+    expect(await dateOf(tester, dependencies, '当天任务'), today);
+    expect(await dateOf(tester, dependencies, '越界任务'), today);
+  });
+
+  testWidgets('P1-1 既有越界任务在重排时夹到截止日并提示', (
+    WidgetTester tester,
+  ) async {
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      seed: (AppDependencies dependencies) => seedPlan(
+        dependencies,
+        ddl: day(1),
+        tasks: <SeedTask>[
+          SeedTask(today, '今天任务'),
+          SeedTask(day(2), '越界任务'),
+        ],
+      ),
+    );
+    await settle(tester);
+
+    expect(await dateOf(tester, dependencies, '越界任务'), day(1));
+    await openDetail(tester);
+    expect(find.text(PlanAdjustCopy.clampedNotice(1)), findsOneWidget);
+  });
+
+  testWidgets('P1-1 数据层拒绝越界日期（改期与新增）', (WidgetTester tester) async {
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      seed: (AppDependencies dependencies) => seedPlan(
+        dependencies,
+        ddl: day(5),
+        tasks: <SeedTask>[SeedTask(today, '今天任务')],
+      ),
+    );
+    await settle(tester);
+    await openDetail(tester);
+
+    final int taskId = await taskIdOf(tester, dependencies, '今天任务');
+    final ProviderContainer container = ProviderScope.containerOf(
+      tester.element(find.text('计划详情')),
+      listen: false,
+    );
+    final PlanController controller = container.read(
+      planControllerProvider.notifier,
+    );
+    PlanAdjustOutcome? moved;
+    PlanAdjustOutcome? added;
+    await tester.runAsync(() async {
+      // 绕过界面直接调控制器：控制器与数据层都要拒绝越界。
+      moved = await controller.moveTask(taskId: taskId, date: day(6));
+      added = await controller.addTask(title: '越界新增', date: day(6));
+    });
+    await settle(tester);
+
+    expect(moved, PlanAdjustOutcome.invalid);
+    expect(added, PlanAdjustOutcome.invalid);
+    expect(await dateOf(tester, dependencies, '今天任务'), today);
+    expect(await dateOf(tester, dependencies, '越界新增'), isNull);
+
+    // 直接走数据层：越界日期同样被拒绝，不靠界面兜底。
+    final PlanRepository repository = PlanRepository(dependencies.database);
+    Object? moveError;
+    Object? insertError;
+    await tester.runAsync(() async {
+      try {
+        await repository.moveTask(
+          taskId: taskId,
+          date: day(6),
+          phase: null,
+          today: today,
+        );
+      } catch (error) {
+        moveError = error;
+      }
+      try {
+        await repository.insertTask(
+          planId: 1,
+          date: day(6),
+          phase: null,
+          title: '越界新增',
+          today: today,
+        );
+      } catch (error) {
+        insertError = error;
+      }
+    });
+    expect(moveError, isA<PlanTaskOutOfRangeException>());
+    expect(insertError, isA<PlanTaskOutOfRangeException>());
+  });
+
+  testWidgets('P1-1 越界日期归入日期最接近的阶段', (WidgetTester tester) async {
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      seed: (AppDependencies dependencies) => seedPlan(
+        dependencies,
+        ddl: day(10),
+        tasks: <SeedTask>[
+          SeedTask(today, '基础任务', phase: '打基础'),
+          SeedTask(day(1), '基础复习', phase: '打基础'),
+          SeedTask(day(6), '强化任务', phase: '强化'),
+          SeedTask(day(7), '强化冲刺', phase: '强化'),
+        ],
+      ),
+    );
+    await settle(tester);
+    await openDetail(tester);
+
+    final int taskId = await taskIdOf(tester, dependencies, '基础任务');
+    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('task-action-reschedule')),
+    );
+    await tester.pumpAndSettle();
+    // 距「打基础」结束 4 天、距「强化」开始 1 天：归入更近的强化。
+    await tester.tap(find.byKey(ValueKey<String>('date-picker-day-${day(5)}')));
+    await tester.pumpAndSettle();
+
+    final List<Map<String, Object?>> rows = await queryDb(
+      tester,
+      dependencies,
+      'SELECT phase FROM plan_tasks WHERE id = ?',
+      <Object?>[taskId],
+    );
+    expect(rows.single['phase'], '强化');
+  });
+
+  testWidgets('P1-2 改期日历：范围提示与不可选日期弱化', (
+    WidgetTester tester,
+  ) async {
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      seed: (AppDependencies dependencies) => seedPlan(
+        dependencies,
+        ddl: day(3),
+        tasks: <SeedTask>[SeedTask(today, '今天任务')],
+      ),
+    );
+    await settle(tester);
+    await openDetail(tester);
+
+    final int taskId = await taskIdOf(tester, dependencies, '今天任务');
+    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('task-action-reschedule')),
+    );
+    await tester.pumpAndSettle();
+
+    final String range = AppDate.rangeLabel(today, day(3));
+    expect(find.text('可选 $range'), findsOneWidget);
+
+    TextStyle styleOf(String date) {
+      final Text text = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(ValueKey<String>('date-picker-day-$date')),
+          matching: find.byType(Text),
+        ),
+      );
+      return text.style!;
+    }
+
+    // 不可选日期弱化为 13 号三级色，可选日期保持 15 号。
+    expect(styleOf(yesterday).fontSize, 13);
+    expect(styleOf(yesterday).color, AppColors.textTertiary);
+    expect(styleOf(day(1)).fontSize, 15);
+    // 今天仍有可用标记（描边），文案不变。
+    expect(find.text('${now.day}'), findsWidgets);
+  });
+
+  testWidgets('P1-2 截止日已过：改期行置灰且不打开日历', (
+    WidgetTester tester,
+  ) async {
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      seed: (AppDependencies dependencies) => seedPlan(
+        dependencies,
+        ddl: yesterday,
+        tasks: <SeedTask>[SeedTask(day(-2), '过期任务')],
+      ),
+    );
+    await settle(tester);
+    await openDetail(tester);
+
+    // 底部「添加任务」：范围为空，提示过期且不新增。
+    await tester.tap(find.byKey(const ValueKey<String>('plan-add-task')));
+    await settle(tester);
+    expect(find.text(PlanAdjustCopy.expired), findsWidgets);
+    expect(await dateOf(tester, dependencies, '过期任务'), day(-2));
+
+    final int taskId = await taskIdOf(tester, dependencies, '过期任务');
+    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await tester.pumpAndSettle();
+    expect(find.text('计划已过期'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('task-action-reschedule')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('date-picker-range-hint')),
+      findsNothing,
+    );
+    expect(find.text('改到其他日期'), findsOneWidget);
   });
 }

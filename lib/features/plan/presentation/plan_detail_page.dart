@@ -7,6 +7,7 @@ import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_date_picker_sheet.dart';
 import '../../../core/ui/app_primary_button.dart';
 import '../../../core/ui/app_text_field.dart';
+import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../../../core/utils/date_format.dart';
@@ -26,6 +27,7 @@ class PlanDetailPage extends ConsumerWidget {
     final ActivePlan? plan = state.plan;
     final List<PlanPhaseGroup> phases =
         plan?.phaseGroups() ?? <PlanPhaseGroup>[];
+    final List<String> notices = _noticesOf(state);
 
     return Scaffold(
       backgroundColor: AppColors.bgGroup,
@@ -52,11 +54,11 @@ class PlanDetailPage extends ConsumerWidget {
                           '${plan.totalCount} 项任务',
                           style: AppTextStyles.auxiliary,
                         ),
-                        if (_noticeOf(state) case final String notice) ...<Widget>[
+                        for (final String notice in notices) ...<Widget>[
                           const SizedBox(height: 4),
                           Text(
                             notice,
-                            key: const ValueKey<String>('plan-status-line'),
+                            key: ValueKey<String>('plan-status-$notice'),
                             style: AppTextStyles.auxiliaryTertiary,
                           ),
                         ],
@@ -85,15 +87,15 @@ class PlanDetailPage extends ConsumerWidget {
     );
   }
 
-  /// 状态行只在两种情况下出现：计划已过期，或今天真的发生过重排（SPEC M7 2.1）。
-  static String? _noticeOf(PlanState state) {
+  /// 状态行：过期提示、越界夹取提示、当天重排提示，按各自触发条件出现。
+  static List<String> _noticesOf(PlanState state) {
     if (state.planExpired) {
-      return PlanAdjustCopy.expiredNotice;
+      return <String>[PlanAdjustCopy.expiredNotice];
     }
-    if (state.rescheduledToday) {
-      return PlanAdjustCopy.reorderedNotice;
-    }
-    return null;
+    return <String>[
+      if (state.clampedCount > 0) PlanAdjustCopy.clampedNotice(state.clampedCount),
+      if (state.rescheduledToday) PlanAdjustCopy.reorderedNotice,
+    ];
   }
 }
 
@@ -298,10 +300,14 @@ Future<void> _openTaskSheet(
   WidgetRef ref,
   PlanTaskEntry task,
 ) async {
+  final bool rangeAvailable = !ref.read(planControllerProvider).planExpired;
   final _TaskAction? action = await showModalBottomSheet<_TaskAction>(
     context: context,
     backgroundColor: Colors.transparent,
-    builder: (BuildContext context) => _TaskActionSheet(task: task),
+    builder: (BuildContext context) => _TaskActionSheet(
+      task: task,
+      rangeAvailable: rangeAvailable,
+    ),
   );
   if (action == null || !context.mounted) {
     return;
@@ -323,12 +329,16 @@ Future<void> _rescheduleTask(
   PlanTaskEntry task,
 ) async {
   final PlanState state = ref.read(planControllerProvider);
+  final ActivePlan? plan = state.plan;
+  if (plan == null || state.planExpired) {
+    return;
+  }
   final String? picked = await showAppDatePicker(
     context,
     initialDate: task.date,
     title: '改到其他日期',
     firstDate: state.today,
-    lastDate: state.plan?.ddl,
+    lastDate: plan.ddl,
   );
   if (picked == null || picked == task.date) {
     return;
@@ -344,6 +354,10 @@ Future<void> _editTask(
   PlanTaskEntry task,
 ) async {
   final PlanState state = ref.read(planControllerProvider);
+  final ActivePlan? plan = state.plan;
+  if (plan == null) {
+    return;
+  }
   final _TaskFormValue? value = await showModalBottomSheet<_TaskFormValue>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -354,7 +368,8 @@ Future<void> _editTask(
       initialDate: task.date,
       submitLabel: '保存',
       firstDate: state.today,
-      lastDate: state.plan?.ddl ?? task.date,
+      lastDate: plan.ddl,
+      rangeAvailable: !state.planExpired,
     ),
   );
   if (value == null || !context.mounted) {
@@ -395,6 +410,11 @@ Future<void> _openTaskForm(BuildContext context, WidgetRef ref) async {
   final PlanState state = ref.read(planControllerProvider);
   final ActivePlan? plan = state.plan;
   if (plan == null) {
+    return;
+  }
+  // 截止日已过时范围为空，新增没有合法日期，直接提示过期（DESIGN 6.3）。
+  if (state.planExpired) {
+    ref.read(toastControllerProvider.notifier).show(PlanAdjustCopy.expired);
     return;
   }
   final _TaskFormValue? value = await showModalBottomSheet<_TaskFormValue>(
@@ -478,9 +498,12 @@ class _SheetContainer extends StatelessWidget {
 
 /// 任务操作弹层（DESIGN 6.19 更多操作）：标题行 + 三条操作 + 取消。
 class _TaskActionSheet extends StatelessWidget {
-  const _TaskActionSheet({required this.task});
+  const _TaskActionSheet({required this.task, required this.rangeAvailable});
 
   final PlanTaskEntry task;
+
+  /// 截止日已过时没有任何可选日期：改期行置灰并说明原因（DESIGN 6.3）。
+  final bool rangeAvailable;
 
   @override
   Widget build(BuildContext context) {
@@ -511,6 +534,8 @@ class _TaskActionSheet extends StatelessWidget {
           actionKey: const ValueKey<String>('task-action-reschedule'),
           icon: LucideIcons.calendar,
           label: '改到其他日期',
+          enabled: rangeAvailable,
+          trailing: rangeAvailable ? null : '计划已过期',
           onTap: () => Navigator.of(context).pop(_TaskAction.reschedule),
         ),
         _SheetActionRow(
@@ -574,6 +599,8 @@ class _SheetActionRow extends StatelessWidget {
     required this.onTap,
     this.color = AppColors.textPrimary,
     this.showDivider = true,
+    this.enabled = true,
+    this.trailing,
   });
 
   final Key actionKey;
@@ -583,12 +610,23 @@ class _SheetActionRow extends StatelessWidget {
   final Color color;
   final bool showDivider;
 
+  /// 置灰不可点（截止日已过时的改期入口）。
+  final bool enabled;
+
+  /// 行尾说明，例如「计划已过期」。
+  final String? trailing;
+
   @override
   Widget build(BuildContext context) {
+    final Color labelColor = enabled ? color : AppColors.textTertiary;
+    final Color iconColor = !enabled
+        ? AppColors.textTertiary
+        : (color == AppColors.textPrimary ? AppColors.textSecondary : color);
+
     return GestureDetector(
       key: actionKey,
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       child: Column(
         children: <Widget>[
           if (showDivider) Container(height: 1, color: AppColors.divider),
@@ -598,20 +636,19 @@ class _SheetActionRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Row(
                 children: <Widget>[
-                  Icon(
-                    icon,
-                    size: 20,
-                    color: color == AppColors.textPrimary
-                        ? AppColors.textSecondary
-                        : color,
-                  ),
+                  Icon(icon, size: 20, color: iconColor),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       label,
-                      style: AppTextStyles.body.copyWith(color: color),
+                      style: AppTextStyles.body.copyWith(color: labelColor),
                     ),
                   ),
+                  if (trailing != null)
+                    Text(
+                      trailing!,
+                      style: AppTextStyles.auxiliaryTertiary,
+                    ),
                 ],
               ),
             ),
@@ -717,6 +754,7 @@ class _TaskFormSheet extends StatefulWidget {
     required this.submitLabel,
     required this.firstDate,
     required this.lastDate,
+    this.rangeAvailable = true,
   });
 
   final String title;
@@ -725,6 +763,9 @@ class _TaskFormSheet extends StatefulWidget {
   final String submitLabel;
   final String firstDate;
   final String lastDate;
+
+  /// 截止日已过时没有可选范围：日期行置灰显示「计划已过期」，点击无反应。
+  final bool rangeAvailable;
 
   @override
   State<_TaskFormSheet> createState() => _TaskFormSheetState();
@@ -822,7 +863,7 @@ class _TaskFormSheetState extends State<_TaskFormSheet> {
             GestureDetector(
               key: const ValueKey<String>('task-form-date'),
               behavior: HitTestBehavior.opaque,
-              onTap: _pickDate,
+              onTap: widget.rangeAvailable ? _pickDate : null,
               child: Container(
                 height: 56,
                 decoration: const BoxDecoration(
@@ -836,16 +877,22 @@ class _TaskFormSheetState extends State<_TaskFormSheet> {
                     const Text('日期', style: AppTextStyles.body),
                     const Spacer(),
                     Text(
-                      AppDate.monthDay(_date),
+                      widget.rangeAvailable
+                          ? AppDate.monthDay(_date)
+                          : '计划已过期',
                       style: AppTextStyles.body.copyWith(
-                        color: AppColors.textSecondary,
+                        color: widget.rangeAvailable
+                            ? AppColors.textSecondary
+                            : AppColors.textTertiary,
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Icon(
+                    Icon(
                       LucideIcons.chevronRight,
                       size: 20,
-                      color: AppColors.textTertiary,
+                      color: widget.rangeAvailable
+                          ? AppColors.textTertiary
+                          : AppColors.divider,
                     ),
                   ],
                 ),

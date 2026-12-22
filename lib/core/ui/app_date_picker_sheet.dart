@@ -145,6 +145,14 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
             ),
             const SizedBox(height: 12),
             Text(widget.title, style: AppTextStyles.navEmphasis),
+            if (widget.firstDate != null && widget.lastDate != null) ...<Widget>[
+              const SizedBox(height: 4),
+              Text(
+                '可选 ${AppDate.rangeLabel(widget.firstDate!, widget.lastDate!)}',
+                key: const ValueKey<String>('date-picker-range-hint'),
+                style: AppTextStyles.auxiliaryTertiary,
+              ),
+            ],
             const SizedBox(height: 4),
             Row(
               children: <Widget>[
@@ -247,12 +255,16 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
               ),
               child: Text(
                 '$index',
-                style: AppTextStyles.body.copyWith(
-                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
-                  color: selectable
-                      ? AppColors.textPrimary
-                      : AppColors.textTertiary,
-                ),
+                // 不可选日期用 13 号三级色弱化，与可选日期明确区分（DESIGN 6.3）。
+                style: selectable
+                    ? AppTextStyles.body.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w500
+                            : FontWeight.w400,
+                      )
+                    : AppTextStyles.auxiliary.copyWith(
+                        color: AppColors.textTertiary,
+                      ),
               ),
             ),
           ),

@@ -19,6 +19,8 @@ const Map<String, List<String>> expectedColumns = <String, List<String>>{
     'should_save',
     'source_type',
     'created_at',
+    'mastered',
+    'mastered_at',
   ],
   'plans': <String>['id', 'exam_content', 'ddl', 'raw_plan_json', 'created_at'],
   'plan_tasks': <String>[

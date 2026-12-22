@@ -36,6 +36,8 @@ class AppDatabase {
         singleInstance: singleInstance,
         onConfigure: DatabaseSchema.enableForeignKeys,
         onCreate: (Database db, int version) => DatabaseSchema.create(db),
+        onUpgrade: (Database db, int oldVersion, int newVersion) =>
+            DatabaseSchema.migrate(db, oldVersion, newVersion),
       ),
     );
     _database = database;

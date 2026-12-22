@@ -52,6 +52,8 @@ class _WrongBookPageState extends ConsumerState<WrongBookPage> {
           Expanded(
             child: state.loading
                 ? const SizedBox.shrink()
+                : state.failed
+                ? const _WrongBookFailed()
                 : state.hasCategories
                 ? _CategoryListView(
                     categories: state.categories,
@@ -169,6 +171,48 @@ class _WrongBookEmpty extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               AppPrimaryButton(label: '新建分类', onPressed: onCreate),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 数据库打不开（含迁移失败）：明确报错并允许重试，不静默当成空分类。
+class _WrongBookFailed extends ConsumerWidget {
+  const _WrongBookFailed();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        8,
+        AppSpacing.page,
+        AppSpacing.page,
+      ),
+      children: <Widget>[
+        AppCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.card,
+            vertical: 32,
+          ),
+          child: Column(
+            children: <Widget>[
+              const Text('数据初始化失败', style: AppTextStyles.bodyMedium),
+              const SizedBox(height: 8),
+              const Text(
+                '错题数据无法打开，请重启应用后重试。',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.auxiliaryTertiary,
+              ),
+              const SizedBox(height: 24),
+              AppPrimaryButton(
+                label: '重试',
+                onPressed: () =>
+                    ref.read(wrongBookControllerProvider.notifier).reload(),
+              ),
             ],
           ),
         ),

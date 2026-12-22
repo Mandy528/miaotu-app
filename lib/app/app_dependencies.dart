@@ -12,6 +12,7 @@ import '../core/network/network_status.dart';
 import '../core/notifications/reminder_platform.dart';
 import '../core/storage/api_config.dart';
 import '../core/storage/config_store.dart';
+import '../core/storage/plan_adjust_store.dart';
 import '../core/storage/reminder_store.dart';
 
 /// 应用外部依赖的唯一创建与注入点：main 里创建，测试里替换实现。
@@ -30,6 +31,7 @@ class AppDependencies {
     required this.notificationPermission,
     required this.clock,
     required this.initialReminder,
+    required this.planAdjustStore,
   });
 
   final AppDatabase database;
@@ -51,6 +53,9 @@ class AppDependencies {
   final NotificationPermissionGateway notificationPermission;
   final ReminderClock clock;
   final ReminderSettings initialReminder;
+
+  /// 自动重排的幂等标记（SPEC M7 2.1）：只写偏好存储。
+  final PlanAdjustStore planAdjustStore;
 
   /// 生产装配：真实存储、真实 SQLite 文件、Mock AI、系统相机与相册。
   static Future<AppDependencies> production() async {
@@ -74,6 +79,7 @@ class AppDependencies {
       reminderScheduler: reminderPlatform,
       notificationPermission: reminderPlatform,
       clock: reminderPlatform,
+      planAdjustStore: SharedPreferencesPlanAdjustStore(preferences),
     );
   }
 
@@ -90,6 +96,7 @@ class AppDependencies {
     required ReminderScheduler reminderScheduler,
     required NotificationPermissionGateway notificationPermission,
     required ReminderClock clock,
+    required PlanAdjustStore planAdjustStore,
   }) async {
     final String? baseUrl = await configStore.readBaseUrl();
     final String? model = await configStore.readModel();
@@ -116,6 +123,7 @@ class AppDependencies {
       reminderScheduler: reminderScheduler,
       notificationPermission: notificationPermission,
       clock: clock,
+      planAdjustStore: planAdjustStore,
       initialReminder: ReminderSettings(
         enabled: reminderEnabled ?? false,
         minutes: reminderMinutes ?? ReminderSettings.defaultMinutes,

@@ -108,6 +108,7 @@ Future<AppDependencies> restartDependencies(AppDependencies previous) {
     reminderScheduler: previous.reminderScheduler,
     notificationPermission: previous.notificationPermission,
     clock: previous.clock,
+    planAdjustStore: previous.planAdjustStore,
   );
 }
 

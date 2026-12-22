@@ -47,6 +47,15 @@ abstract final class AppDate {
         '${date.day.toString().padLeft(2, '0')}';
   }
 
+  /// 日期加减自然日：用日历字段推算，不受夏令时影响（SPEC M7 2.1）。
+  static String addDays(String value, int days) {
+    final DateTime? date = parse(value);
+    if (date == null) {
+      return value;
+    }
+    return iso(DateTime(date.year, date.month, date.day + days));
+  }
+
   /// 截止日期与今天的自然日差，使用 UTC 日期计算避免时区偏移。
   static int daysBetween(String from, String to) {
     final DateTime? start = parse(from);

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import 'design_tokens.dart';
 
@@ -19,6 +20,7 @@ class AppTextField extends StatelessWidget {
     this.maxLines = 1,
     this.height,
     this.textAlignVertical,
+    this.maxLength,
   });
 
   final String label;
@@ -36,6 +38,9 @@ class AppTextField extends StatelessWidget {
   final double? height;
   final TextAlignVertical? textAlignVertical;
 
+  /// 输入上限：超长直接截断、不报错（P-11 任务标题 60 字）。
+  final int? maxLength;
+
   @override
   Widget build(BuildContext context) {
     final bool hasError = errorText != null;
@@ -50,6 +55,11 @@ class AppTextField extends StatelessWidget {
       minLines: minLines,
       maxLines: maxLines,
       textAlignVertical: textAlignVertical,
+      inputFormatters: maxLength == null
+          ? null
+          : <TextInputFormatter>[
+              LengthLimitingTextInputFormatter(maxLength),
+            ],
       cursorColor: AppColors.primaryDeep,
       style: AppTextStyles.body,
       decoration: InputDecoration(

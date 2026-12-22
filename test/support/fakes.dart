@@ -9,6 +9,7 @@ import 'package:miaotu/core/network/ai_response_parser.dart';
 import 'package:miaotu/core/network/network_status.dart';
 import 'package:miaotu/core/notifications/reminder_platform.dart';
 import 'package:miaotu/core/storage/config_store.dart';
+import 'package:miaotu/core/storage/plan_adjust_store.dart';
 import 'package:miaotu/core/storage/reminder_store.dart';
 
 /// 记录写入情况的偏好存储替身：保存分流断言依赖这里的痕迹。
@@ -320,6 +321,21 @@ class FakeReminderSettingsStore implements ReminderSettingsStore {
   Future<void> writeMinutes(int value) async {
     minutes = value;
     writes.add('minutes');
+  }
+}
+
+/// 重排幂等标记替身：按计划 id 记最近重排日期，供「同日不重复」用例复用。
+class FakePlanAdjustStore implements PlanAdjustStore {
+  final Map<int, String> dates = <int, String>{};
+  final List<int> writes = <int>[];
+
+  @override
+  Future<String?> readLastReorderDate(int planId) async => dates[planId];
+
+  @override
+  Future<void> writeLastReorderDate(int planId, String date) async {
+    dates[planId] = date;
+    writes.add(planId);
   }
 }
 

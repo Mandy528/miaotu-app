@@ -5,10 +5,13 @@ import '../utils/date_format.dart';
 import 'design_tokens.dart';
 
 /// 打开底部日历弹层，返回选中的 `YYYY-MM-DD`；取消返回 null。
+/// 传入 [firstDate] / [lastDate] 时，范围外的日期不可选（P-11 改期只给今天到截止日）。
 Future<String?> showAppDatePicker(
   BuildContext context, {
   required String initialDate,
   String title = '选择日期',
+  String? firstDate,
+  String? lastDate,
 }) {
   return showModalBottomSheet<String>(
     context: context,
@@ -16,7 +19,12 @@ Future<String?> showAppDatePicker(
     // 小屏上日历也不截断：按内容撑高，超过可用高度时内部滚动。
     isScrollControlled: true,
     builder: (BuildContext context) {
-      return _AppDatePickerSheet(initialDate: initialDate, title: title);
+      return _AppDatePickerSheet(
+        initialDate: initialDate,
+        title: title,
+        firstDate: firstDate,
+        lastDate: lastDate,
+      );
     },
   );
 }
@@ -24,10 +32,17 @@ Future<String?> showAppDatePicker(
 /// DESIGN.md 6.3 / 6.10 日期选择：底部弹层 + 白色圆角 20 + 顶部把手，
 /// 选中日 primary 圆形底、今天 primary-deep 描边。不使用系统日期选择器。
 class _AppDatePickerSheet extends StatefulWidget {
-  const _AppDatePickerSheet({required this.initialDate, required this.title});
+  const _AppDatePickerSheet({
+    required this.initialDate,
+    required this.title,
+    this.firstDate,
+    this.lastDate,
+  });
 
   final String initialDate;
   final String title;
+  final String? firstDate;
+  final String? lastDate;
 
   @override
   State<_AppDatePickerSheet> createState() => _AppDatePickerSheetState();
@@ -57,9 +72,42 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
   }
 
   void _changeMonth(int delta) {
+    final DateTime target = DateTime(_month.year, _month.month + delta);
+    if (!_withinMonthRange(target)) {
+      return;
+    }
     setState(() {
-      _month = DateTime(_month.year, _month.month + delta);
+      _month = target;
     });
+  }
+
+  /// 月份导航也不能走到可选范围之外（改期不提供过去日期）。
+  bool _withinMonthRange(DateTime month) {
+    final String monthStart = AppDate.iso(DateTime(month.year, month.month));
+    final String monthEnd = AppDate.iso(
+      DateTime(month.year, month.month + 1, 0),
+    );
+    final String? first = widget.firstDate;
+    final String? last = widget.lastDate;
+    if (first != null && monthEnd.compareTo(first) < 0) {
+      return false;
+    }
+    if (last != null && monthStart.compareTo(last) > 0) {
+      return false;
+    }
+    return true;
+  }
+
+  bool _selectable(String date) {
+    final String? first = widget.firstDate;
+    final String? last = widget.lastDate;
+    if (first != null && date.compareTo(first) < 0) {
+      return false;
+    }
+    if (last != null && date.compareTo(last) > 0) {
+      return false;
+    }
+    return true;
   }
 
   @override
@@ -97,6 +145,14 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
             ),
             const SizedBox(height: 12),
             Text(widget.title, style: AppTextStyles.navEmphasis),
+            if (widget.firstDate != null && widget.lastDate != null) ...<Widget>[
+              const SizedBox(height: 4),
+              Text(
+                '可选 ${AppDate.rangeLabel(widget.firstDate!, widget.lastDate!)}',
+                key: const ValueKey<String>('date-picker-range-hint'),
+                style: AppTextStyles.auxiliaryTertiary,
+              ),
+            ],
             const SizedBox(height: 4),
             Row(
               children: <Widget>[
@@ -104,6 +160,9 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
                   key: const ValueKey<String>('date-picker-prev'),
                   icon: LucideIcons.chevronLeft,
                   semanticsLabel: '上个月',
+                  enabled: _withinMonthRange(
+                    DateTime(_month.year, _month.month - 1),
+                  ),
                   onTap: () => _changeMonth(-1),
                 ),
                 Expanded(
@@ -118,6 +177,9 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
                   key: const ValueKey<String>('date-picker-next'),
                   icon: LucideIcons.chevronRight,
                   semanticsLabel: '下个月',
+                  enabled: _withinMonthRange(
+                    DateTime(_month.year, _month.month + 1),
+                  ),
                   onTap: () => _changeMonth(1),
                 ),
               ],
@@ -167,17 +229,19 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
     final String iso = AppDate.iso(DateTime(_month.year, _month.month, index));
     final bool selected = iso == _selected;
     final bool isToday = iso == _today;
+    final bool selectable = _selectable(iso);
 
     return SizedBox(
       height: 44,
       child: Center(
         child: Semantics(
           button: true,
+          enabled: selectable,
           selected: selected,
           child: GestureDetector(
             key: ValueKey<String>('date-picker-day-$iso'),
             behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).pop(iso),
+            onTap: selectable ? () => Navigator.of(context).pop(iso) : null,
             child: Container(
               width: 36,
               height: 36,
@@ -191,9 +255,16 @@ class _AppDatePickerSheetState extends State<_AppDatePickerSheet> {
               ),
               child: Text(
                 '$index',
-                style: AppTextStyles.body.copyWith(
-                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
-                ),
+                // 不可选日期用 13 号三级色弱化，与可选日期明确区分（DESIGN 6.3）。
+                style: selectable
+                    ? AppTextStyles.body.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w500
+                            : FontWeight.w400,
+                      )
+                    : AppTextStyles.auxiliary.copyWith(
+                        color: AppColors.textTertiary,
+                      ),
               ),
             ),
           ),
@@ -209,25 +280,32 @@ class _MonthChevron extends StatelessWidget {
     required this.icon,
     required this.semanticsLabel,
     required this.onTap,
+    this.enabled = true,
   });
 
   final IconData icon;
   final String semanticsLabel;
   final VoidCallback onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      enabled: enabled,
       label: semanticsLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: enabled ? onTap : null,
         child: SizedBox(
           width: 48,
           height: 40,
           child: Center(
-            child: Icon(icon, size: 20, color: AppColors.textSecondary),
+            child: Icon(
+              icon,
+              size: 20,
+              color: enabled ? AppColors.textSecondary : AppColors.textTertiary,
+            ),
           ),
         ),
       ),

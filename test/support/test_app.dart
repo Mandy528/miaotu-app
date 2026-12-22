@@ -22,6 +22,7 @@ Future<AppDependencies> buildTestDependencies({
   FakeReminderScheduler? reminderScheduler,
   FakeNotificationPermissionGateway? notificationPermission,
   FakeReminderClock? clock,
+  FakePlanAdjustStore? planAdjustStore,
   AppDatabase? database,
 }) async {
   return AppDependencies.initialize(
@@ -47,6 +48,7 @@ Future<AppDependencies> buildTestDependencies({
     clock:
         clock ??
         FakeReminderClock(current: _defaultNow()),
+    planAdjustStore: planAdjustStore ?? FakePlanAdjustStore(),
   );
 }
 
@@ -89,6 +91,7 @@ Future<AppDependencies> pumpApp(
   FakeReminderScheduler? reminderScheduler,
   FakeNotificationPermissionGateway? notificationPermission,
   FakeReminderClock? clock,
+  FakePlanAdjustStore? planAdjustStore,
   AppDatabase? database,
   Future<void> Function(AppDependencies dependencies)? seed,
   bool aiConfigured = true,
@@ -116,6 +119,7 @@ Future<AppDependencies> pumpApp(
       reminderScheduler: reminderScheduler,
       notificationPermission: notificationPermission,
       clock: clock,
+      planAdjustStore: planAdjustStore,
       database: database,
     );
     if (seed != null) {

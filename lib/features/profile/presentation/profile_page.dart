@@ -188,7 +188,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                         const _InfoRow(
                           icon: LucideIcons.info,
                           title: '关于喵途',
-                          meta: '1.2.1',
+                          meta: '1.4.0',
                         ),
                         Padding(
                           padding: const EdgeInsets.only(left: AppSpacing.page),

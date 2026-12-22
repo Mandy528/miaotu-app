@@ -102,38 +102,50 @@ class _ReviewTopBar extends StatelessWidget {
     final bool reviewing =
         !state.loading && !state.failed && state.current != null;
 
+    // 三段布局：左固定宽、中弹性居中、右同宽占位。
+    // 不能用 Stack + Positioned：「退出」所在层会收缩到进度文字宽度，两者压在一起。
+    const double sideWidth = 56;
     return SizedBox(
       height: 56,
-      child: Stack(
-        alignment: Alignment.center,
+      width: double.infinity,
+      child: Row(
         children: <Widget>[
-          if (reviewing)
-            Text(
-              '第 ${state.index + 1} / ${state.total}',
-              key: const ValueKey<String>('review-progress'),
-              style: AppTextStyles.auxiliaryTertiary,
-            ),
-          Positioned(
-            left: AppSpacing.page,
-            top: 0,
-            bottom: 0,
+          SizedBox(
+            width: sideWidth,
             child: Semantics(
               button: true,
               child: GestureDetector(
                 key: const ValueKey<String>('review-exit'),
                 behavior: HitTestBehavior.opaque,
                 onTap: onExit,
-                child: Center(
-                  child: Text(
-                    '退出',
-                    style: AppTextStyles.body.copyWith(
-                      color: AppColors.textSecondary,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.page),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '退出',
+                      style: AppTextStyles.body.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
+          Expanded(
+            child: Center(
+              child: reviewing
+                  ? Text(
+                      '第 ${state.index + 1} / ${state.total}',
+                      key: const ValueKey<String>('review-progress'),
+                      style: AppTextStyles.auxiliaryTertiary,
+                      maxLines: 1,
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+          const SizedBox(width: sideWidth),
         ],
       ),
     );

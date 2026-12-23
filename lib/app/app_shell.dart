@@ -6,6 +6,7 @@ import '../core/ui/app_bottom_nav.dart';
 import '../core/ui/app_toast.dart';
 import '../core/ui/design_tokens.dart';
 import '../features/plan/application/plan_controller.dart';
+import '../features/qa/application/qa_controller.dart';
 import '../features/reminder/application/reminder_controller.dart';
 import '../features/submission/application/submission_queue_controller.dart';
 
@@ -21,6 +22,9 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  /// 底部 Tab 顺序固定：首页、答疑、错题库、计划、我的。
+  static const int _qaBranchIndex = 1;
+
   late final AnimationController _transition = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 200),
@@ -45,7 +49,7 @@ class _AppShellState extends ConsumerState<AppShell>
       if (!mounted) {
         return;
       }
-      final double inset = widget.navigationShell.currentIndex == 1
+      final double inset = widget.navigationShell.currentIndex == _qaBranchIndex
           ? AppInputBar.height
           : 0;
       ref.read(toastBottomInsetProvider.notifier).update(inset);
@@ -71,12 +75,26 @@ class _AppShellState extends ConsumerState<AppShell>
     if (!branchChanged) {
       return;
     }
+    if (oldWidget.navigationShell.currentIndex == _qaBranchIndex) {
+      _resetDirectionOnLeave();
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       _transition.value = 1;
     } else {
       _transition.forward(from: 0);
     }
     _syncToastInset();
+  }
+
+  /// 离开答疑页即结束方向对话：方向会话不保留，回来是普通答疑空态（SPEC M9 2.1）。
+  /// 放到帧结束后执行，避免在构建期改 Provider 状态。
+  void _resetDirectionOnLeave() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      ref.read(qaControllerProvider.notifier).exitDirection();
+    });
   }
 
   @override

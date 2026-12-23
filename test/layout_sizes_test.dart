@@ -148,7 +148,7 @@ void main() {
       expect(find.text('截止日期'), findsOneWidget);
       await expectNoLayoutError(tester, '计划输入页');
 
-      await tester.enterText(find.byType(TextField), '考研英语一');
+      await tester.enterText(planExamField(), '考研英语一');
       await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
       await tester.pumpAndSettle();
       await expectNoLayoutError(tester, '日期弹层');

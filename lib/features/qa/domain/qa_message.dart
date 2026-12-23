@@ -61,6 +61,35 @@ final class QaAnswerMessage extends QaMessage {
   static const String _separator = ' · ';
 }
 
+/// 方向回答：固定四段结构化内容，卡底可转成计划（SPEC M9 2.2）。
+final class DirectionAnswerMessage extends QaMessage {
+  const DirectionAnswerMessage({
+    required this.answer,
+    required this.questionText,
+  });
+
+  final DirectionAnswer answer;
+
+  /// 本次方向提问原文：转计划时作为计划的「考试内容」预填。
+  final String questionText;
+
+  /// 预填「考试内容」：使用者问的方向原话；只发了图片时退回用结论。
+  String get planExamContent {
+    final String trimmed = questionText.trim();
+    return trimmed.isEmpty ? answer.conclusion : trimmed;
+  }
+
+  /// 预填「补充说明」：一句话结论 + 准备路径（有序要点）。
+  String get planNote {
+    final StringBuffer buffer = StringBuffer(answer.conclusion);
+    buffer.write('\n\n准备路径：');
+    for (int i = 0; i < answer.path.length; i++) {
+      buffer.write('\n${i + 1}. ${answer.path[i]}');
+    }
+    return buffer.toString();
+  }
+}
+
 /// 已入队的提问：断网时写入待提交队列，联网后自动重试并原位替换（SPEC M4 2.2）。
 final class QaQueuedMessage extends QaMessage {
   const QaQueuedMessage({required this.queueId});

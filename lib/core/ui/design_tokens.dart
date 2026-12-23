@@ -17,6 +17,9 @@ abstract final class AppColors {
 
   /// DESIGN.md 6.18 时间弹层选中带。
   static const Color surfaceTint = Color(0xFFF4F7FB);
+
+  /// DESIGN.md 6.17 方向回答卡底部「用它生成计划」次按钮底色（bg-selected）。
+  static const Color bgSelected = Color(0xFFE7EFF8);
   static const Color success = Color(0xFF4C9A6A);
   static const Color warning = Color(0xFFBF8A3C);
   static const Color error = Color(0xFFC25B52);

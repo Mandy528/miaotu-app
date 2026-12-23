@@ -14,13 +14,21 @@ abstract interface class AiClient {
 
   /// 资料整理成笔记：图片以内存字节传入，请求结束即随调用栈丢弃（SPEC M8 2.2）。
   Future<NoteDraft> generateNote(NoteRequestInput input);
+
+  /// 方向咨询：固定四段结构化回答，缺段即抛 [AiParseException]（SPEC M9 2.2）。
+  Future<DirectionAnswer> answerDirection(DirectionRequestInput input);
 }
 
 /// Mock 返回的原始 JSON 文本，字段以技术方案契约为准。
 class MockAiResponses {
-  MockAiResponses({this.qa = defaultQaJson, String? plan, String? note})
-    : plan = plan ?? buildDefaultPlanJson(),
-      note = note ?? defaultNoteJson;
+  MockAiResponses({
+    this.qa = defaultQaJson,
+    String? plan,
+    String? note,
+    String? direction,
+  }) : plan = plan ?? buildDefaultPlanJson(),
+       note = note ?? defaultNoteJson,
+       direction = direction ?? defaultDirectionJson;
 
   static const String defaultQaJson = '''
 {
@@ -69,6 +77,26 @@ class MockAiResponses {
 }
 ''';
 
+  /// 默认方向样本：合法四段结构，真机聊一句就能看到完整回答卡与按钮。
+  static const String defaultDirectionJson = '''
+{
+  "conclusion": "半年准备省考可行，按「行测打底 → 申论成型 → 真题提速」三段走，每天 3 小时够用。",
+  "path": [
+    "前 2 个月把行测五大模块过一遍",
+    "中间 2 个月申论每周 2 篇",
+    "最后 2 个月整套真题限时"
+  ],
+  "milestones": [
+    "提前 2 个月筛选岗位",
+    "考前 8 周起每周一次全真模考"
+  ],
+  "pitfalls": [
+    "只刷题不总结",
+    "申论拖到最后才动笔"
+  ]
+}
+''';
+
   /// 默认计划样本按当前本地日期生成：真机生成→采纳后首页立刻有今日任务，
   /// 避免固定日期过期导致 AC-10～AC-12 无法演示（P2-2）。
   static String buildDefaultPlanJson({DateTime? today}) {
@@ -94,6 +122,7 @@ class MockAiResponses {
   final String qa;
   final String plan;
   final String note;
+  final String direction;
 }
 
 /// 开发期 Mock AI：返回合法结构化 JSON 并走真实解析链路。
@@ -145,5 +174,16 @@ class MockAiClient implements AiClient {
       await Future<void>.delayed(latency);
     }
     return AiResponseParser.parseNote(_resolvedResponses.note);
+  }
+
+  @override
+  Future<DirectionAnswer> answerDirection(DirectionRequestInput input) async {
+    if (input.isEmpty) {
+      throw const AiParseException('方向提问内容为空');
+    }
+    if (latency > Duration.zero) {
+      await Future<void>.delayed(latency);
+    }
+    return AiResponseParser.parseDirection(_resolvedResponses.direction);
   }
 }

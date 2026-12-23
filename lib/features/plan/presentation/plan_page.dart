@@ -9,9 +9,11 @@ import '../../../core/ui/app_ip_image.dart';
 import '../../../core/ui/app_list_row.dart';
 import '../../../core/ui/app_primary_button.dart';
 import '../../../core/ui/app_progress_bar.dart';
+import '../../../core/ui/app_text_button.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../../../core/utils/date_format.dart';
+import '../../qa/application/qa_controller.dart';
 import '../application/plan_controller.dart';
 import '../domain/plan_models.dart';
 
@@ -69,13 +71,21 @@ class PlanPage extends ConsumerWidget {
                     ),
                   ),
                 ] else if (!state.loading)
-                  const _PlanEmptyCard(),
+                  _PlanEmptyCard(
+                    // 计划空态的文字入口：跳到答疑并直接开启方向对话（SPEC M9 2.1）。
+                    onDirection: () => _openDirection(context, ref),
+                  ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  void _openDirection(BuildContext context, WidgetRef ref) {
+    ref.read(qaControllerProvider.notifier).enterDirection();
+    context.go('/qa');
   }
 }
 
@@ -124,7 +134,9 @@ class _PlanReadyBanner extends StatelessWidget {
 }
 
 class _PlanEmptyCard extends StatelessWidget {
-  const _PlanEmptyCard();
+  const _PlanEmptyCard({required this.onDirection});
+
+  final VoidCallback onDirection;
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +160,12 @@ class _PlanEmptyCard extends StatelessWidget {
           AppPrimaryButton(
             label: '生成计划',
             onPressed: () => context.push('/plan/new'),
+          ),
+          const SizedBox(height: 8),
+          AppTextButton(
+            key: const ValueKey<String>('plan-direction-entry'),
+            label: '不确定方向？先看看建议',
+            onPressed: onDirection,
           ),
         ],
       ),

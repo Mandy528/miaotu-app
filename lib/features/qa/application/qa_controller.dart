@@ -26,21 +26,34 @@ enum QaSendResult {
 }
 
 /// 单会话状态：消息只在内存，重建应用即清空（SPEC M3 2.1）。
+/// 方向模式与普通答疑共用同一份会话，只由入口决定，不靠关键词识别（SPEC M9 2.1）。
 @immutable
 class QaState {
-  const QaState({this.messages = const <QaMessage>[], this.answering = false});
+  const QaState({
+    this.messages = const <QaMessage>[],
+    this.answering = false,
+    this.direction = false,
+  });
 
   final List<QaMessage> messages;
 
   /// 解答进行中：输入栏发送按钮置灰，禁止重复提交。
   final bool answering;
 
+  /// 是否处于方向对话：页头文案、回答卡类型与跳转入口随之切换。
+  final bool direction;
+
   bool get isEmpty => messages.isEmpty;
 
-  QaState copyWith({List<QaMessage>? messages, bool? answering}) {
+  QaState copyWith({
+    List<QaMessage>? messages,
+    bool? answering,
+    bool? direction,
+  }) {
     return QaState(
       messages: messages ?? this.messages,
       answering: answering ?? this.answering,
+      direction: direction ?? this.direction,
     );
   }
 }
@@ -56,6 +69,22 @@ class QaController extends Notifier<QaState> {
     _disposed = false;
     ref.onDispose(() => _disposed = true);
     return const QaState();
+  }
+
+  /// 进入方向对话：新开一段会话，不带入普通答疑的历史消息（SPEC M9 2.1）。
+  void enterDirection() {
+    if (state.answering) {
+      return;
+    }
+    state = const QaState(direction: true);
+  }
+
+  /// 退出方向对话：方向会话不保留，回到普通答疑空态（SPEC M9 2.1）。
+  void exitDirection() {
+    if (!state.direction) {
+      return;
+    }
+    state = const QaState();
   }
 
   /// 文字提问：先过一次统一判定，再决定发请求、入队或引导配置。
@@ -134,6 +163,11 @@ class QaController extends Notifier<QaState> {
     if (failure == SubmissionFailureKind.notConfigured) {
       return QaSendResult.needsAiConfig;
     }
+    // 方向对话不入离线队列（SPEC M9 2.4）：断网时直接请求，失败留在会话里重试。
+    if (state.direction) {
+      await _send(request);
+      return QaSendResult.sent;
+    }
     if (failure == SubmissionFailureKind.offline) {
       await _enqueue(request);
       return QaSendResult.queued;
@@ -187,6 +221,10 @@ class QaController extends Notifier<QaState> {
   }
 
   Future<void> _answer(QaRequest request) async {
+    if (state.direction) {
+      await _answerDirection(request);
+      return;
+    }
     try {
       final QaAnswer answer = await _aiClient.answerQuestion(
         QaRequestInput(text: request.text, imageBytes: request.imageBytes),
@@ -205,22 +243,52 @@ class QaController extends Notifier<QaState> {
         answering: false,
       );
     } catch (_) {
+      _failAnswer(request);
+    }
+  }
+
+  /// 方向回答：契约缺段或类型不符即按失败处理，不展示残缺结果（SPEC M9 2.2）。
+  Future<void> _answerDirection(QaRequest request) async {
+    try {
+      final DirectionAnswer answer = await _aiClient.answerDirection(
+        DirectionRequestInput(
+          text: request.text,
+          imageBytes: request.imageBytes,
+        ),
+      );
       if (_disposed) {
         return;
       }
       state = state.copyWith(
         messages: _replacePending(
-          QaErrorMessage(
-            reason: SubmissionCopy.failureMessage(
-              SubmissionFailureKind.callFailed,
-              SubmissionTarget.qa,
-            ),
-            request: request,
+          DirectionAnswerMessage(
+            answer: answer,
+            questionText: request.text,
           ),
         ),
         answering: false,
       );
+    } catch (_) {
+      _failAnswer(request);
     }
+  }
+
+  void _failAnswer(QaRequest request) {
+    if (_disposed) {
+      return;
+    }
+    state = state.copyWith(
+      messages: _replacePending(
+        QaErrorMessage(
+          reason: SubmissionCopy.failureMessage(
+            SubmissionFailureKind.callFailed,
+            SubmissionTarget.qa,
+          ),
+          request: request,
+        ),
+      ),
+      answering: false,
+    );
   }
 
   /// 队列里的提问成功了：有排队气泡就原位替换，重启后没有气泡则补回一问一答。

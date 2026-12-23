@@ -68,6 +68,18 @@ abstract final class AiResponseParser {
     );
   }
 
+  /// 方向契约：conclusion / path[] / milestones[] / pitfalls[] 四段，
+  /// 任一段缺失、为空或类型不符直接失败（SPEC M9 2.2）。
+  static DirectionAnswer parseDirection(String raw) {
+    final Map<String, Object?> json = _decodeObject(raw, 'root');
+    return DirectionAnswer(
+      conclusion: _string(json, 'conclusion'),
+      path: _points(json, 'path'),
+      milestones: _points(json, 'milestones'),
+      pitfalls: _points(json, 'pitfalls'),
+    );
+  }
+
   static PlanDraft parsePlan(String raw) {
     final Map<String, Object?> json = _decodeObject(raw, 'root');
     final Object? phasesValue = json['phases'];
@@ -156,6 +168,25 @@ abstract final class AiResponseParser {
     for (final Object? item in value) {
       if (item is! String) {
         throw AiParseException('字段 root.$key 的元素必须是字符串');
+      }
+      result.add(item);
+    }
+    return result;
+  }
+
+  /// 方向回答的要点段：必须是非空数组，元素为非空字符串，空元素视为缺段。
+  static List<String> _points(Map<String, Object?> json, String key) {
+    final Object? value = json[key];
+    if (value is! List<Object?>) {
+      throw AiParseException('字段 root.$key 必须是字符串数组');
+    }
+    if (value.isEmpty) {
+      throw AiParseException('字段 root.$key 必须是非空数组');
+    }
+    final List<String> result = <String>[];
+    for (final Object? item in value) {
+      if (item is! String || item.trim().isEmpty) {
+        throw AiParseException('字段 root.$key 的元素必须是非空字符串');
       }
       result.add(item);
     }

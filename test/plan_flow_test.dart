@@ -106,7 +106,7 @@ Future<void> fillRequest(
   required String exam,
   required DateTime ddl,
 }) async {
-  await tester.enterText(find.byType(TextField), exam);
+  await tester.enterText(planExamField(), exam);
   await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
   await tester.pumpAndSettle();
   await selectDay(tester, ddl);
@@ -195,7 +195,7 @@ void main() {
     expect(find.text('请选择截止日期'), findsOneWidget);
     expect(find.text('正在生成你的计划'), findsNothing);
 
-    await tester.enterText(find.byType(TextField), '考研英语一');
+    await tester.enterText(planExamField(), '考研英语一');
     await tester.tap(find.text('生成计划'));
     await tester.pump();
     expect(find.text('请输入考试内容'), findsNothing);

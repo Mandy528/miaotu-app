@@ -7,19 +7,22 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/media/question_image_picker.dart';
+import '../../../core/ui/app_action_bar.dart';
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_ip_image.dart';
+import '../../../core/ui/app_motion.dart';
 import '../../../core/ui/app_primary_button.dart';
 import '../../../core/ui/app_text_button.dart';
 import '../../../core/ui/app_text_field.dart';
+import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../application/notes_controller.dart';
 import '../domain/note.dart';
 import 'widgets/note_sheets.dart';
 
-/// P-14 复习笔记列表（SPEC M8 2.1 / 2.4）：
-/// 顶部搜索 → 笔记卡（标题 + 两行摘要 + 来源 · 日期）→ 右上「导入」。
+/// P-14 复习笔记列表（SPEC M8 2.1 / 2.4）：顶部搜索 → 笔记卡 → 右上「导入」。
+/// SPEC M10 2.2：点击看详情，长按进入选中态并从底部浮起操作条。
 class NotesPage extends ConsumerStatefulWidget {
   const NotesPage({super.key});
 
@@ -29,6 +32,9 @@ class NotesPage extends ConsumerStatefulWidget {
 
 class _NotesPageState extends ConsumerState<NotesPage> {
   final TextEditingController _search = TextEditingController();
+
+  /// 长按选中的笔记：只有一条，× 或滑动列表即取消（SPEC M10 2.2）。
+  Note? _selected;
 
   @override
   void initState() {
@@ -123,8 +129,44 @@ class _NotesPageState extends ConsumerState<NotesPage> {
   }
 
   void _openNote(Note note) {
+    setState(() => _selected = null);
     ref.read(noteEditorControllerProvider.notifier).startExisting(note);
     context.push('/notes/detail');
+  }
+
+  /// 长按进入选中态：只允许单选，切换条目时直接替换（SPEC M10 2.2）。
+  void _select(Note note) {
+    setState(() => _selected = note);
+  }
+
+  void _clearSelection() {
+    if (_selected != null) {
+      setState(() => _selected = null);
+    }
+  }
+
+  /// 删除走二次确认，确认后条目消失并刷新「我的」页数量。
+  Future<void> _deleteSelected() async {
+    final Note? note = _selected;
+    if (note == null) {
+      return;
+    }
+    final bool confirmed = await showNoteDeleteSheet(context);
+    if (!confirmed || !mounted) {
+      return;
+    }
+    final NoteEditorController editor = ref.read(
+      noteEditorControllerProvider.notifier,
+    );
+    editor.startExisting(note);
+    final bool deleted = await editor.deleteCurrent();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _selected = null);
+    ref
+        .read(toastControllerProvider.notifier)
+        .show(deleted ? '已删除' : NoteCopy.deleteFailed);
   }
 
   @override
@@ -148,18 +190,49 @@ class _NotesPageState extends ConsumerState<NotesPage> {
               ),
             ),
             Expanded(
-              child: generation.generating
-                  ? const _NoteGeneratingView()
-                  : generation.failed
-                  ? _NoteGenerateFailure(
-                      reason: generation.failureReason ?? NoteCopy.generateFailed,
-                      onRetry: _retry,
-                    )
-                  : _NotesBody(
-                      search: _search,
-                      onImport: _openImport,
-                      onOpenNote: _openNote,
+              child: Stack(
+                children: <Widget>[
+                  generation.generating
+                      ? const _NoteGeneratingView()
+                      : generation.failed
+                      ? _NoteGenerateFailure(
+                          reason:
+                              generation.failureReason ?? NoteCopy.generateFailed,
+                          onRetry: _retry,
+                        )
+                      : _NotesBody(
+                          search: _search,
+                          onImport: _openImport,
+                          onOpenNote: _openNote,
+                          onLongPressNote: _select,
+                          onScroll: _clearSelection,
+                          selectedId: _selected?.id,
+                        ),
+                  if (_selected != null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: AppActionBar(
+                        title: _selected!.title,
+                        actions: <AppAction>[
+                          AppAction(
+                            id: 'edit',
+                            label: '编辑',
+                            onTap: () => _openNote(_selected!),
+                          ),
+                          AppAction(
+                            id: 'delete',
+                            label: '删除',
+                            destructive: true,
+                            onTap: _deleteSelected,
+                          ),
+                        ],
+                        onClose: _clearSelection,
+                      ),
                     ),
+                ],
+              ),
             ),
           ],
         ),
@@ -173,11 +246,17 @@ class _NotesBody extends ConsumerWidget {
     required this.search,
     required this.onImport,
     required this.onOpenNote,
+    required this.onLongPressNote,
+    required this.onScroll,
+    required this.selectedId,
   });
 
   final TextEditingController search;
   final VoidCallback onImport;
   final ValueChanged<Note> onOpenNote;
+  final ValueChanged<Note> onLongPressNote;
+  final VoidCallback onScroll;
+  final int? selectedId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -219,24 +298,35 @@ class _NotesBody extends ConsumerWidget {
                   ),
                 );
               }
-              return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.page,
-                  8,
-                  AppSpacing.page,
-                  24,
-                ),
-                itemCount: filtered.length,
-                separatorBuilder: (BuildContext context, int index) =>
-                    const SizedBox(height: 12),
-                itemBuilder: (BuildContext context, int index) {
-                  final Note note = filtered[index];
-                  return _NoteCard(
-                    key: ValueKey<String>('note-card-${note.id}'),
-                    note: note,
-                    onTap: () => onOpenNote(note),
-                  );
+              return NotificationListener<ScrollStartNotification>(
+                onNotification: (ScrollStartNotification notification) {
+                  onScroll();
+                  return false;
                 },
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    8,
+                    AppSpacing.page,
+                    104,
+                  ),
+                  itemCount: filtered.length,
+                  separatorBuilder: (BuildContext context, int index) =>
+                      const SizedBox(height: 12),
+                  itemBuilder: (BuildContext context, int index) {
+                    final Note note = filtered[index];
+                    return AppStaggeredEntrance(
+                      index: index,
+                      child: _NoteCard(
+                        key: ValueKey<String>('note-card-${note.id}'),
+                        note: note,
+                        selected: note.id == selectedId,
+                        onTap: () => onOpenNote(note),
+                        onLongPress: () => onLongPressNote(note),
+                      ),
+                    );
+                  },
+                ),
               );
             },
           ),
@@ -248,19 +338,30 @@ class _NotesBody extends ConsumerWidget {
 
 /// P-14 笔记卡：标题 17/500、摘要两行、来源 · 日期 13、右侧箭头。
 class _NoteCard extends StatelessWidget {
-  const _NoteCard({super.key, required this.note, required this.onTap});
+  const _NoteCard({
+    super.key,
+    required this.note,
+    required this.onTap,
+    required this.onLongPress,
+    this.selected = false,
+  });
 
   final Note note;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      selected: selected,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        onLongPress: onLongPress,
         child: AppCard(
+          selected: selected,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[

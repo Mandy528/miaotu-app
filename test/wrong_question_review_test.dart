@@ -103,9 +103,11 @@ Future<void> openQuestion(WidgetTester tester, int questionId) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> openMoreActions(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey<String>('question-more')));
-  await tester.pumpAndSettle();
+Future<void> openRowActions(WidgetTester tester, int questionId) async {
+  await longPressSelection(
+    tester,
+    find.byKey(ValueKey<String>('question-row-$questionId')),
+  );
 }
 
 /// 二级页返回：顶栏是自绘导航，不用 tester.pageBack（它找 Material 返回按钮）。
@@ -530,8 +532,7 @@ void main() {
     );
 
     await openCategory(tester, from);
-    await openQuestion(tester, question);
-    await openMoreActions(tester);
+    await openRowActions(tester, question);
     await tester.tap(find.byKey(const ValueKey<String>('action-move')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey<String>('move-category-$to')));
@@ -542,7 +543,6 @@ void main() {
       to,
     );
 
-    await goBack(tester);
     expect(find.text('这个分类暂时没有未掌握的题目'), findsOneWidget);
 
     await goBack(tester);
@@ -563,8 +563,7 @@ void main() {
     );
 
     await openCategory(tester, only);
-    await openQuestion(tester, question);
-    await openMoreActions(tester);
+    await openRowActions(tester, question);
     await tester.tap(find.byKey(const ValueKey<String>('action-move')));
     await tester.pumpAndSettle();
 
@@ -587,8 +586,7 @@ void main() {
     );
 
     await openCategory(tester, category);
-    await openQuestion(tester, question);
-    await openMoreActions(tester);
+    await openRowActions(tester, question);
     await tester.tap(
       find.byKey(const ValueKey<String>('action-toggle-mastered')),
     );
@@ -598,15 +596,13 @@ void main() {
       1,
     );
 
-    await goBack(tester);
     expect(find.text('未掌握 0'), findsOneWidget);
     expect(find.text('已掌握 1'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('filter-mastered')));
     await tester.pumpAndSettle();
-    await openQuestion(tester, question);
-    await openMoreActions(tester);
-    expect(find.text('取消已掌握'), findsOneWidget);
+    await openRowActions(tester, question);
+    expect(find.text('取消掌握'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey<String>('action-toggle-mastered')),
     );
@@ -631,8 +627,7 @@ void main() {
     );
 
     await openCategory(tester, category);
-    await openQuestion(tester, question);
-    await openMoreActions(tester);
+    await openRowActions(tester, question);
     await tester.tap(find.byKey(const ValueKey<String>('action-delete')));
     await tester.pumpAndSettle();
     expect(find.textContaining('不可恢复'), findsOneWidget);
@@ -641,14 +636,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(await countRows(tester, dependencies, 'wrong_questions'), 1);
 
-    await openMoreActions(tester);
+    await openRowActions(tester, question);
     await tester.tap(find.byKey(const ValueKey<String>('action-delete')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('delete-confirm')));
     await tester.pumpAndSettle();
 
     expect(await countRows(tester, dependencies, 'wrong_questions'), 0);
-    expect(find.text('未掌握 0'), findsOneWidget, reason: '确认后回到题目列表');
+    expect(find.text('未掌握 0'), findsOneWidget, reason: '确认后仍在题目列表');
 
     await goBack(tester);
     expect(find.text('考研英语'), findsOneWidget, reason: '删除只删题目，分类保留');

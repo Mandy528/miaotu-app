@@ -7,6 +7,7 @@ import 'package:miaotu/app/app_dependencies.dart';
 import 'package:miaotu/core/db/database_schema.dart';
 import 'package:miaotu/core/network/ai_client.dart';
 import 'package:miaotu/core/network/ai_response_parser.dart';
+import 'package:miaotu/core/ui/app_primary_button.dart';
 import 'package:miaotu/core/ui/app_top_nav.dart';
 import 'package:miaotu/core/utils/date_format.dart';
 import 'package:miaotu/features/qa/presentation/widgets/direction_answer_card.dart';
@@ -113,9 +114,11 @@ Future<void> createPlan(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
   await tester.enterText(planExamField(), '考研英语一');
-  await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
-  await tester.pumpAndSettle();
-  await selectDay(tester, DateTime.now().add(const Duration(days: 10)));
+  await pickPlanPeriod(
+    tester,
+    start: DateTime.now(),
+    end: DateTime.now().add(const Duration(days: 10)),
+  );
   await tester.tap(find.text('生成计划'));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
@@ -349,13 +352,19 @@ void main() {
     await tester.pump();
     expect(fieldText(tester, planNoteField()), '改成别的要求');
 
-    // 截止日期不预填，未选择时不能提交生成。
-    expect(find.text('选择日期'), findsOneWidget);
-    await tester.tap(find.text('生成计划'));
-    await tester.pump();
-    expect(find.text('请选择截止日期'), findsOneWidget);
+    // 计划周期默认今天至 30 天后，不由方向消息预填（SPEC M10 2.1）。
+    expect(find.text('计划周期'), findsOneWidget);
+    final String start = AppDate.iso(DateTime.now());
+    final String end = AppDate.addDays(start, 30);
+    expect(
+      find.text('${start.replaceAll('-', '/')} – ${end.replaceAll('-', '/')}'),
+      findsOneWidget,
+    );
+    final AppPrimaryButton submit = tester.widget<AppPrimaryButton>(
+      find.byKey(const ValueKey<String>('plan-submit')),
+    );
+    expect(submit.enabled, isTrue, reason: '默认区间合法即可生成');
     expect(find.text('正在生成你的计划'), findsNothing);
-    expect(aiClient.calls, 0);
   });
 
   testWidgets('AC-10 已有计划先替换确认，取消则原地不动', (

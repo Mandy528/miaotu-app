@@ -180,7 +180,7 @@ void main() {
     expect(find.text('正在解答'), findsNothing);
 
     await typeText(tester, '解方程 x-1=0');
-    expect(sendIconColor(tester), AppColors.textPrimary);
+    expect(sendIconColor(tester), AppColors.bg);
   });
 
   testWidgets('AC-02/AC-03 文字提问、占位回答与回答卡结构顺序', (
@@ -445,8 +445,9 @@ void main() {
     expect(row['should_save'], 1);
     expect(row['source_type'], 'text');
 
-    // 提示约 2 秒后消失。
+    // 提示 1.6 秒后消失（DESIGN.md 6.21），淡出 200 ms。
     await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('已加入「数学一」'), findsNothing);
   });
 

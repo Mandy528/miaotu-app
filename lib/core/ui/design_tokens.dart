@@ -24,6 +24,9 @@ abstract final class AppColors {
   static const Color warning = Color(0xFFBF8A3C);
   static const Color error = Color(0xFFC25B52);
 
+  /// DESIGN.md 6.20 长按操作条的删除键：error 文字 + 浅红底。
+  static const Color errorSoft = Color(0xFFFBEFEE);
+
   /// DESIGN.md 6.12 Toast 底色：text-primary 90% 不透明。
   static const Color toastBackground = Color(0xE61F2328);
 }
@@ -36,6 +39,11 @@ abstract final class AppShadows {
 
   static const List<BoxShadow> fab = <BoxShadow>[
     BoxShadow(color: Color(0x80A8C0DC), offset: Offset(0, 4), blurRadius: 12),
+  ];
+
+  /// DESIGN.md 6.20 长按选中的抬高阴影（primary-deep 18%）。
+  static const List<BoxShadow> selected = <BoxShadow>[
+    BoxShadow(color: Color(0x2E5F7FA8), offset: Offset(0, 6), blurRadius: 18),
   ];
 }
 
@@ -143,12 +151,16 @@ abstract final class AppRadius {
   /// DESIGN.md 6.17 对话气泡：主体 16、指向一侧的圆角 4。
   static const double bubble = 16;
   static const double bubbleTail = 4;
+
+  /// DESIGN.md 6.20 胶囊按钮与「已选 N 天」标签。
+  static const double pill = 999;
 }
 
-/// DESIGN.md 6.17 底部输入栏尺寸。
+/// DESIGN.md 6.17 / 6.20 底部输入栏尺寸：单容器双行（上行输入 + 圆形发送，
+/// 下行拍照 / 相册胶囊），Toast 按这个高度上移。
 abstract final class AppInputBar {
-  static const double height = 64;
-  static const double fieldHeight = 40;
-  static const double actionSize = 40;
+  static const double height = 112;
+  static const double sendSize = 36;
+  static const double pillHeight = 28;
   static const double thumbnailSize = 120;
 }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_motion.dart';
 import 'design_tokens.dart';
 
 /// DESIGN.md 6.18 开关：48×28、圆角 14，开 primary、关 divider-dark，
@@ -18,9 +19,7 @@ class AppSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Duration duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 150);
+    final Duration duration = AppMotion.oneShot(context, AppMotion.checkinFill);
 
     return Semantics(
       label: semanticsLabel,
@@ -38,7 +37,7 @@ class AppSwitch extends StatelessWidget {
           ),
           child: AnimatedAlign(
             duration: duration,
-            curve: Curves.easeOut,
+            curve: AppMotion.enterCurve,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),

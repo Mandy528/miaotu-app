@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/ai_failure.dart';
 import '../../../core/network/ai_models.dart';
 import '../../wrong_book/domain/wrong_question.dart';
 
@@ -103,6 +104,8 @@ final class QaErrorMessage extends QaMessage {
     required this.reason,
     required this.request,
     this.queueId,
+    this.kind,
+    this.history = const <AiChatMessage>[],
   });
 
   final String reason;
@@ -110,6 +113,12 @@ final class QaErrorMessage extends QaMessage {
 
   /// 来自队列的记录：重试交给队列手动重试，不直接重发请求。
   final int? queueId;
+
+  /// 归一后的失败类型：决定错误卡是否给「去配置」「去换模型」（SPEC M11 2.6）。
+  final AiFailureKind? kind;
+
+  /// 本轮请求的上下文快照：重试时原样带上，保证追问接得上。
+  final List<AiChatMessage> history;
 }
 
 /// 一次提问的原始内容，失败后按原样重发。

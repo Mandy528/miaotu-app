@@ -3,23 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/network/ai_client.dart';
+import '../../../core/network/ai_failure.dart';
 import '../../../core/network/ai_models.dart';
 import '../../../core/submission/submission_failure.dart';
 import '../../profile/application/ai_config_controller.dart';
 import '../../submission/application/submission_queue_controller.dart';
 import '../../wrong_book/domain/wrong_question.dart';
+import '../domain/qa_history.dart';
 import '../domain/qa_message.dart';
 
-/// 发送结果：页面据此决定是否清空输入、是否跳去补配置。
+/// 发送结果：页面据此决定是否清空输入、是否滚动到底部。
 enum QaSendResult {
   /// 已发出并等待回答。
   sent,
 
   /// 已入队，联网后自动重试。
   queued,
-
-  /// 未配置 AI：不发请求、不入队，页面跳去「我的」。
-  needsAiConfig,
 
   /// 空输入或解答中，忽略本次操作。
   ignored,
@@ -131,7 +130,7 @@ class QaController extends Notifier<QaState> {
     final List<QaMessage> replaced = <QaMessage>[...messages];
     replaced[index] = const QaPendingMessage();
     state = state.copyWith(messages: replaced, answering: true);
-    await _answer(error.request);
+    await _answer(error.request, error.history);
   }
 
   /// 队列记录的手动重试：气泡先回到排队态，由队列决定结果。
@@ -156,23 +155,22 @@ class QaController extends Notifier<QaState> {
   }
 
   Future<QaSendResult> _submit(QaRequest request) async {
+    // 上下文在追加本轮消息之前取：带的是此前最近 6 条（SPEC M11 2.4）。
+    final List<AiChatMessage> history = QaHistory.build(state.messages);
     final SubmissionFailureKind? failure = SubmissionJudge.precheck(
-      configured: ref.read(aiConfigReadyProvider),
+      demoMode: ref.read(aiDemoModeProvider),
       online: ref.read(networkOnlineProvider),
     );
-    if (failure == SubmissionFailureKind.notConfigured) {
-      return QaSendResult.needsAiConfig;
-    }
     // 方向对话不入离线队列（SPEC M9 2.4）：断网时直接请求，失败留在会话里重试。
     if (state.direction) {
-      await _send(request);
+      await _send(request, history);
       return QaSendResult.sent;
     }
     if (failure == SubmissionFailureKind.offline) {
       await _enqueue(request);
       return QaSendResult.queued;
     }
-    await _send(request);
+    await _send(request, history);
     return QaSendResult.sent;
   }
 
@@ -197,7 +195,7 @@ class QaController extends Notifier<QaState> {
     );
   }
 
-  Future<void> _send(QaRequest request) async {
+  Future<void> _send(QaRequest request, List<AiChatMessage> history) async {
     state = state.copyWith(
       messages: <QaMessage>[
         ...state.messages,
@@ -206,7 +204,7 @@ class QaController extends Notifier<QaState> {
       ],
       answering: true,
     );
-    await _answer(request);
+    await _answer(request, history);
   }
 
   QaUserMessage _userMessage(QaRequest request) {
@@ -220,14 +218,18 @@ class QaController extends Notifier<QaState> {
     );
   }
 
-  Future<void> _answer(QaRequest request) async {
+  Future<void> _answer(QaRequest request, List<AiChatMessage> history) async {
     if (state.direction) {
-      await _answerDirection(request);
+      await _answerDirection(request, history);
       return;
     }
     try {
       final QaAnswer answer = await _aiClient.answerQuestion(
-        QaRequestInput(text: request.text, imageBytes: request.imageBytes),
+        QaRequestInput(
+          text: request.text,
+          imageBytes: request.imageBytes,
+          history: history,
+        ),
       );
       if (_disposed) {
         return;
@@ -242,18 +244,24 @@ class QaController extends Notifier<QaState> {
         ),
         answering: false,
       );
+    } on AiRequestException catch (error) {
+      _failAnswer(request, history: history, kind: error.kind);
     } catch (_) {
-      _failAnswer(request);
+      _failAnswer(request, history: history);
     }
   }
 
   /// 方向回答：契约缺段或类型不符即按失败处理，不展示残缺结果（SPEC M9 2.2）。
-  Future<void> _answerDirection(QaRequest request) async {
+  Future<void> _answerDirection(
+    QaRequest request,
+    List<AiChatMessage> history,
+  ) async {
     try {
       final DirectionAnswer answer = await _aiClient.answerDirection(
         DirectionRequestInput(
           text: request.text,
           imageBytes: request.imageBytes,
+          history: history,
         ),
       );
       if (_disposed) {
@@ -268,23 +276,33 @@ class QaController extends Notifier<QaState> {
         ),
         answering: false,
       );
+    } on AiRequestException catch (error) {
+      _failAnswer(request, history: history, kind: error.kind);
     } catch (_) {
-      _failAnswer(request);
+      _failAnswer(request, history: history);
     }
   }
 
-  void _failAnswer(QaRequest request) {
+  void _failAnswer(
+    QaRequest request, {
+    List<AiChatMessage> history = const <AiChatMessage>[],
+    AiFailureKind? kind,
+  }) {
     if (_disposed) {
       return;
     }
     state = state.copyWith(
       messages: _replacePending(
         QaErrorMessage(
-          reason: SubmissionCopy.failureMessage(
-            SubmissionFailureKind.callFailed,
-            SubmissionTarget.qa,
-          ),
+          reason: kind == null
+              ? SubmissionCopy.failureMessage(
+                  SubmissionFailureKind.callFailed,
+                  SubmissionTarget.qa,
+                )
+              : SubmissionCopy.aiFailureMessage(kind, SubmissionTarget.qa),
           request: request,
+          kind: kind,
+          history: history,
         ),
       ),
       answering: false,

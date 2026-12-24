@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:miaotu/app/app_dependencies.dart';
 import 'package:miaotu/core/db/app_database.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -327,8 +326,7 @@ void main() {
 
     // 迁移后入口数量从 0 开始，既有数据仍可正常读到。
     expect(find.text('0 条'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey<String>('profile-notes')));
-    await tester.pumpAndSettle();
+    await tapProfileNotes(tester);
     expect(find.text('还没有笔记'), findsOneWidget);
 
     final List<Map<String, Object?>> notesTable = <Map<String, Object?>>[];

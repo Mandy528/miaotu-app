@@ -5,6 +5,7 @@ import 'package:miaotu/app/miaotu_app.dart';
 import 'package:miaotu/core/db/app_database.dart';
 import 'package:miaotu/core/media/question_image_picker.dart';
 import 'package:miaotu/core/network/ai_client.dart';
+import 'package:miaotu/core/network/ai_failure.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fakes.dart';
@@ -15,6 +16,7 @@ Future<AppDependencies> buildTestDependencies({
   FakeSecureKeyStore? secureKeyStore,
   MockAiResponses? responses,
   AiClient? aiClient,
+  AiConnectionTester? connectionTester,
   QuestionImagePicker? imagePicker,
   FakeNetworkStatusMonitor? networkStatus,
   FakeTempImageStore? tempImageStore,
@@ -38,6 +40,7 @@ Future<AppDependencies> buildTestDependencies({
     configStore: configStore ?? FakeConfigStore.configured(),
     secureKeyStore: secureKeyStore ?? FakeSecureKeyStore.configured(),
     aiClient: aiClient ?? MockAiClient(responses: responses),
+    connectionTester: connectionTester ?? FakeAiConnectionTester(),
     imagePicker: imagePicker ?? FakeQuestionImagePicker(),
     networkStatus: networkStatus ?? FakeNetworkStatusMonitor(),
     tempImageStore: tempImageStore ?? FakeTempImageStore(),
@@ -84,6 +87,7 @@ Future<AppDependencies> pumpApp(
   FakeSecureKeyStore? secureKeyStore,
   MockAiResponses? responses,
   AiClient? aiClient,
+  AiConnectionTester? connectionTester,
   QuestionImagePicker? imagePicker,
   FakeNetworkStatusMonitor? networkStatus,
   FakeTempImageStore? tempImageStore,
@@ -112,6 +116,7 @@ Future<AppDependencies> pumpApp(
               : FakeSecureKeyStore()),
       responses: responses,
       aiClient: aiClient,
+      connectionTester: connectionTester,
       imagePicker: imagePicker,
       networkStatus: networkStatus,
       tempImageStore: tempImageStore,

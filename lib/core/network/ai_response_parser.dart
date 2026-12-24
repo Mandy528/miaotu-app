@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../utils/date_format.dart';
 import 'ai_models.dart';
 
 /// 解析失败：不做字段容错猜测，不造默认业务数据（SPEC 7.3）。
@@ -13,8 +14,12 @@ class AiParseException implements Exception {
 }
 
 /// 严格按契约解析 AI 返回的 JSON，字段名、类型、结构都以技术方案为准。
+/// 解析前统一剥掉可能残留的 ```json 代码块围栏（SPEC M11 2.2 第 3 条）。
 abstract final class AiResponseParser {
   static final RegExp _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  static final RegExp _fencePattern = RegExp(
+    r'^\s*```[a-zA-Z]*\s*\n?([\s\S]*?)\n?\s*```\s*$',
+  );
 
   static QaAnswer parseQa(String raw) {
     final Map<String, Object?> json = _decodeObject(raw, 'root');
@@ -81,7 +86,8 @@ abstract final class AiResponseParser {
   }
 
   static PlanDraft parsePlan(String raw) {
-    final Map<String, Object?> json = _decodeObject(raw, 'root');
+    final String cleaned = stripCodeFence(raw);
+    final Map<String, Object?> json = _decodeObject(cleaned, 'root');
     final Object? phasesValue = json['phases'];
     if (phasesValue is! List<Object?>) {
       throw const AiParseException('字段 phases 必须是数组');
@@ -91,8 +97,17 @@ abstract final class AiResponseParser {
         for (int i = 0; i < phasesValue.length; i++)
           _parsePhase(phasesValue[i], 'phases[$i]'),
       ],
-      rawJson: raw,
+      rawJson: cleaned,
     );
+  }
+
+  /// 剥掉模型可能包上的 ```json / ``` 代码块围栏；没有围栏时原样返回。
+  static String stripCodeFence(String raw) {
+    final Match? match = _fencePattern.firstMatch(raw);
+    if (match == null) {
+      return raw;
+    }
+    return match.group(1) ?? raw;
   }
 
   static PlanPhase _parsePhase(Object? value, String path) {
@@ -117,7 +132,11 @@ abstract final class AiResponseParser {
       throw AiParseException('字段 $path 必须是对象');
     }
     final String date = _string(value, 'date', path: path);
-    if (!_datePattern.hasMatch(date) || DateTime.tryParse(date) == null) {
+    // 日期既要符合 YYYY-MM-DD，也要是真实存在的日期：13 月 40 日算解析失败。
+    final DateTime? parsed = _datePattern.hasMatch(date)
+        ? DateTime.tryParse(date)
+        : null;
+    if (parsed == null || AppDate.iso(parsed) != date) {
       throw AiParseException('字段 $path.date 必须是 YYYY-MM-DD');
     }
     return PlanTask(
@@ -129,7 +148,7 @@ abstract final class AiResponseParser {
   static Map<String, Object?> _decodeObject(String raw, String path) {
     final Object? decoded;
     try {
-      decoded = jsonDecode(raw);
+      decoded = jsonDecode(stripCodeFence(raw));
     } on FormatException {
       throw AiParseException('字段 $path 不是合法 JSON');
     }

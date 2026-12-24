@@ -1,13 +1,34 @@
 import 'package:flutter/foundation.dart';
 
+/// 会话里的一条上下文消息：只用于本次请求，不落库（SPEC M11 2.4）。
+@immutable
+class AiChatMessage {
+  const AiChatMessage({required this.role, required this.content});
+
+  /// `user` 或 `assistant`。
+  final String role;
+  final String content;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'role': role,
+    'content': content,
+  };
+}
+
 /// 一次答疑请求：文字与图片至少一项非空（SPEC M3 2.1）。
 /// 图片只随请求存在，不写库、不留长期文件。
+/// [history] 为当前会话最近 6 条消息，只用于本次请求（SPEC M11 2.4）。
 @immutable
 class QaRequestInput {
-  const QaRequestInput({this.text = '', this.imageBytes});
+  const QaRequestInput({
+    this.text = '',
+    this.imageBytes,
+    this.history = const <AiChatMessage>[],
+  });
 
   final String text;
   final Uint8List? imageBytes;
+  final List<AiChatMessage> history;
 
   bool get hasImage => imageBytes != null;
 
@@ -80,12 +101,18 @@ class NoteRequestInput {
 
 /// 一次方向咨询请求：文字与图片至少一项非空（SPEC M9 2.2）。
 /// 图片只随请求存在，不写库、不留长期文件。
+/// [history] 为当前会话最近 6 条消息，只用于本次请求（SPEC M11 2.4）。
 @immutable
 class DirectionRequestInput {
-  const DirectionRequestInput({this.text = '', this.imageBytes});
+  const DirectionRequestInput({
+    this.text = '',
+    this.imageBytes,
+    this.history = const <AiChatMessage>[],
+  });
 
   final String text;
   final Uint8List? imageBytes;
+  final List<AiChatMessage> history;
 
   bool get hasImage => imageBytes != null;
 

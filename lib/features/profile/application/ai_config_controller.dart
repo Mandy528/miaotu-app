@@ -5,7 +5,8 @@ import '../../../app/app_dependencies.dart';
 import '../../../app/providers.dart';
 import '../../../core/storage/api_config.dart';
 
-enum AiConfigField { baseUrl, model, apiKey }
+/// 四行配置：服务地址、答疑模型、计划模型、API Key（SPEC M11 2.7）。
+enum AiConfigField { baseUrl, qaModel, planModel, apiKey }
 
 /// 保存状态只有三态：待填写 / 校验未通过 / 已保存（SPEC 6.3）。
 @immutable
@@ -67,12 +68,13 @@ class AiConfigController extends Notifier<AiConfigState> {
   }
 
   /// 返回是否保存成功；失败时状态为 [AiConfigInvalid]，不写入任何存储。
+  /// API Key 允许为空：清空即回到演示模式（SPEC M11 2.3）。
   Future<bool> save() async {
     final ApiConfig trimmed = state.config.trimmed();
     final Map<AiConfigField, String> errors = <AiConfigField, String>{
-      if (trimmed.baseUrl.isEmpty) AiConfigField.baseUrl: '请输入 Base URL',
-      if (trimmed.model.isEmpty) AiConfigField.model: '请输入模型名称',
-      if (trimmed.apiKey.isEmpty) AiConfigField.apiKey: '请输入 API Key',
+      if (trimmed.baseUrl.isEmpty) AiConfigField.baseUrl: '请输入服务地址',
+      if (trimmed.qaModel.isEmpty) AiConfigField.qaModel: '请输入答疑模型',
+      if (trimmed.planModel.isEmpty) AiConfigField.planModel: '请输入计划模型',
     };
     if (errors.isNotEmpty) {
       state = AiConfigState(
@@ -84,7 +86,8 @@ class AiConfigController extends Notifier<AiConfigState> {
 
     final AppDependencies dependencies = ref.read(appDependenciesProvider);
     await dependencies.configStore.writeBaseUrl(trimmed.baseUrl);
-    await dependencies.configStore.writeModel(trimmed.model);
+    await dependencies.configStore.writeQaModel(trimmed.qaModel);
+    await dependencies.configStore.writePlanModel(trimmed.planModel);
     await dependencies.secureKeyStore.writeApiKey(trimmed.apiKey);
 
     state = AiConfigState(config: trimmed, saveState: const AiConfigSaved());
@@ -94,7 +97,8 @@ class AiConfigController extends Notifier<AiConfigState> {
   static String _valueOf(ApiConfig config, AiConfigField field) {
     return switch (field) {
       AiConfigField.baseUrl => config.baseUrl,
-      AiConfigField.model => config.model,
+      AiConfigField.qaModel => config.qaModel,
+      AiConfigField.planModel => config.planModel,
       AiConfigField.apiKey => config.apiKey,
     };
   }
@@ -106,7 +110,8 @@ class AiConfigController extends Notifier<AiConfigState> {
   ) {
     return switch (field) {
       AiConfigField.baseUrl => config.copyWith(baseUrl: value),
-      AiConfigField.model => config.copyWith(model: value),
+      AiConfigField.qaModel => config.copyWith(qaModel: value),
+      AiConfigField.planModel => config.copyWith(planModel: value),
       AiConfigField.apiKey => config.copyWith(apiKey: value),
     };
   }
@@ -116,16 +121,10 @@ final NotifierProvider<AiConfigController, AiConfigState>
 aiConfigControllerProvider =
     NotifierProvider<AiConfigController, AiConfigState>(AiConfigController.new);
 
-/// 未配置判定：三项配置任一为空即视为未配置（SPEC M4 2.1）。
-final Provider<bool> aiConfigReadyProvider = Provider<bool>((Ref ref) {
-  final ApiConfig config = ref
-      .watch(
-        aiConfigControllerProvider.select(
-          (AiConfigState state) => state.config,
-        ),
-      )
-      .trimmed();
-  return config.baseUrl.isNotEmpty &&
-      config.model.isNotEmpty &&
-      config.apiKey.isNotEmpty;
+/// 演示模式判定：只看 API Key 是否为空（SPEC M11 2.3）。不设手动开关。
+final Provider<bool> aiDemoModeProvider = Provider<bool>((Ref ref) {
+  final ApiConfig config = ref.watch(
+    aiConfigControllerProvider.select((AiConfigState state) => state.config),
+  );
+  return config.isDemo;
 });

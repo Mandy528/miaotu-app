@@ -107,8 +107,7 @@ Future<int> seedNote(
 
 Future<void> openNotes(WidgetTester tester) async {
   await tapTab(tester, '我的');
-  await tester.tap(find.byKey(const ValueKey<String>('profile-notes')));
-  await tester.pumpAndSettle();
+  await tapProfileNotes(tester);
 }
 
 void main() {

@@ -4,12 +4,16 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/media/question_image_picker.dart';
+import '../../../core/network/ai_failure.dart';
+import '../../../core/submission/submission_failure.dart';
 import '../../../core/ui/app_confirm_dialog.dart';
+import '../../../core/ui/app_demo_banner.dart';
 import '../../../core/ui/app_ip_image.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../../plan/application/plan_controller.dart';
+import '../../profile/application/ai_config_controller.dart';
 import '../../profile/application/ai_config_focus.dart';
 import '../../wrong_book/application/wrong_book_controller.dart';
 import '../../wrong_book/domain/wrong_question.dart';
@@ -68,11 +72,6 @@ class _QaPageState extends ConsumerState<QaPage> {
       return;
     }
     switch (result) {
-      case QaSendResult.needsAiConfig:
-        _input.text = text;
-        setState(() {});
-        guideToAiConfig(context, ref);
-        return;
       case QaSendResult.ignored:
         _input.text = text;
         setState(() {});
@@ -103,10 +102,6 @@ class _QaPageState extends ConsumerState<QaPage> {
               : WrongQuestionSource.album,
         );
     if (!mounted) {
-      return;
-    }
-    if (result == QaSendResult.needsAiConfig) {
-      guideToAiConfig(context, ref);
       return;
     }
     if (result != QaSendResult.ignored) {
@@ -170,6 +165,8 @@ class _QaPageState extends ConsumerState<QaPage> {
   Widget build(BuildContext context) {
     final QaState state = ref.watch(qaControllerProvider);
     final bool canSend = _input.text.trim().isNotEmpty && !state.answering;
+    // 未配置 Key 时固定置顶标注条，且不发起任何真实请求（SPEC M11 2.3）。
+    final bool demoMode = ref.watch(aiDemoModeProvider);
     // 只有最新一条方向回答卡显示「用它生成计划」（SPEC M9 2.2）。
     final int latestDirectionIndex = state.messages.lastIndexWhere(
       (QaMessage message) => message is DirectionAnswerMessage,
@@ -180,6 +177,8 @@ class _QaPageState extends ConsumerState<QaPage> {
       child: Column(
         children: <Widget>[
           AppTopNav(title: state.direction ? '方向咨询' : '答疑'),
+          if (demoMode)
+            AppDemoBanner(onConfigure: () => openAiConfig(context, ref)),
           if (state.direction) const _DirectionNotice(),
           Expanded(
             child: state.isEmpty
@@ -255,12 +254,31 @@ class _QaPageState extends ConsumerState<QaPage> {
           showPlanButton: showPlanButton,
           onGeneratePlan: () => _generatePlanFrom(message),
         );
-      case QaErrorMessage(:final String reason):
+      case QaErrorMessage(:final String reason, :final AiFailureKind? kind):
         return QaErrorBubble(
           reason: reason,
           onRetry: () => ref.read(qaControllerProvider.notifier).retry(),
+          actionLabel: _actionLabel(kind),
+          onAction: _actionLabel(kind) == null
+              ? null
+              : () => openAiConfig(context, ref),
+          showRetry: kind != AiFailureKind.modelNotFound,
         );
     }
+  }
+
+  /// 错误卡上的去向：Key 与模型名问题去配置，限流去换模型（SPEC M11 2.6）。
+  static String? _actionLabel(AiFailureKind? kind) {
+    if (kind == null) {
+      return null;
+    }
+    if (AiFailureActions.needsConfigure(kind)) {
+      return AiFailureActions.label(AiFailureAction.configure);
+    }
+    if (AiFailureActions.needsChangeModel(kind)) {
+      return AiFailureActions.label(AiFailureAction.changeModel);
+    }
+    return null;
   }
 }
 

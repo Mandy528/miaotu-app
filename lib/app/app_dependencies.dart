@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +9,9 @@ import '../core/db/database_schema.dart';
 import '../core/media/question_image_picker.dart';
 import '../core/media/temp_image_store.dart';
 import '../core/network/ai_client.dart';
+import '../core/network/ai_client_router.dart';
+import '../core/network/ai_failure.dart';
+import '../core/network/dio_ai_client.dart';
 import '../core/network/network_status.dart';
 import '../core/notifications/reminder_platform.dart';
 import '../core/storage/api_config.dart';
@@ -22,6 +26,7 @@ class AppDependencies {
     required this.configStore,
     required this.secureKeyStore,
     required this.aiClient,
+    required this.connectionTester,
     required this.imagePicker,
     required this.networkStatus,
     required this.tempImageStore,
@@ -37,7 +42,12 @@ class AppDependencies {
   final AppDatabase database;
   final ConfigStore configStore;
   final SecureKeyStore secureKeyStore;
+
+  /// 真实调用与演示模式二选一后的客户端（见 [AiClientRouter]）。
   final AiClient aiClient;
+
+  /// 「测试连接」必须绕过 Mock 直连真实服务。
+  final AiConnectionTester connectionTester;
   final QuestionImagePicker imagePicker;
 
   /// 网络状态只由系统连接事件驱动（SPEC M4 4）。
@@ -57,10 +67,27 @@ class AppDependencies {
   /// 自动重排的幂等标记（SPEC M7 2.1）：只写偏好存储。
   final PlanAdjustStore planAdjustStore;
 
-  /// 生产装配：真实存储、真实 SQLite 文件、Mock AI、系统相机与相册。
+  /// 生产装配：真实存储、真实 SQLite 文件、系统相机与相册，
+  /// 以及按 API Key 是否为空在 Mock（演示模式）与真实调用之间二选一的 AI 客户端
+  /// （SPEC M11 2.3、2.9：仍在应用根部这一处完成，不新增其他注入路径）。
   static Future<AppDependencies> production() async {
     final SharedPreferences preferences = await SharedPreferences.getInstance();
     final PlatformReminderPlatform reminderPlatform = PlatformReminderPlatform();
+    final ConfigStore configStore = SharedPreferencesConfigStore(preferences);
+    final SecureKeyStore secureKeyStore = FlutterSecureKeyStore(
+      const FlutterSecureStorage(),
+    );
+    final Dio dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        contentType: Headers.jsonContentType,
+        responseType: ResponseType.json,
+      ),
+    );
+    final DioAiClient realClient = DioAiClient(
+      configReader: () => readApiConfig(configStore, secureKeyStore),
+      dio: dio,
+    );
     return initialize(
       database: AppDatabase(
         factory: databaseFactory,
@@ -69,9 +96,14 @@ class AppDependencies {
           return '$directory/${DatabaseSchema.databaseName}';
         },
       ),
-      configStore: SharedPreferencesConfigStore(preferences),
-      secureKeyStore: FlutterSecureKeyStore(const FlutterSecureStorage()),
-      aiClient: const MockAiClient(),
+      configStore: configStore,
+      secureKeyStore: secureKeyStore,
+      aiClient: AiClientRouter(
+        configReader: () => readApiConfig(configStore, secureKeyStore),
+        demo: MockAiClient(),
+        real: realClient,
+      ),
+      connectionTester: realClient,
       imagePicker: ImagePickerQuestionImagePicker(ImagePicker()),
       networkStatus: PlatformChannelNetworkStatusMonitor(),
       tempImageStore: FileTempImageStore(),
@@ -89,6 +121,7 @@ class AppDependencies {
     required ConfigStore configStore,
     required SecureKeyStore secureKeyStore,
     required AiClient aiClient,
+    required AiConnectionTester connectionTester,
     required QuestionImagePicker imagePicker,
     required NetworkStatusMonitor networkStatus,
     required TempImageStore tempImageStore,
@@ -98,9 +131,7 @@ class AppDependencies {
     required ReminderClock clock,
     required PlanAdjustStore planAdjustStore,
   }) async {
-    final String? baseUrl = await configStore.readBaseUrl();
-    final String? model = await configStore.readModel();
-    final String? apiKey = await secureKeyStore.readApiKey();
+    final ApiConfig config = await readApiConfig(configStore, secureKeyStore);
     final bool? reminderEnabled = await reminderStore.readEnabled();
     final int? reminderMinutes = await reminderStore.readMinutes();
     await database.open();
@@ -111,14 +142,11 @@ class AppDependencies {
       configStore: configStore,
       secureKeyStore: secureKeyStore,
       aiClient: aiClient,
+      connectionTester: connectionTester,
       imagePicker: imagePicker,
       networkStatus: networkStatus,
       tempImageStore: tempImageStore,
-      initialConfig: ApiConfig(
-        baseUrl: baseUrl ?? '',
-        model: model ?? '',
-        apiKey: apiKey ?? '',
-      ),
+      initialConfig: config,
       reminderStore: reminderStore,
       reminderScheduler: reminderScheduler,
       notificationPermission: notificationPermission,
@@ -131,3 +159,4 @@ class AppDependencies {
     );
   }
 }
+

@@ -101,6 +101,7 @@ Future<AppDependencies> restartDependencies(AppDependencies previous) {
     configStore: previous.configStore,
     secureKeyStore: previous.secureKeyStore,
     aiClient: previous.aiClient,
+    connectionTester: previous.connectionTester,
     imagePicker: previous.imagePicker,
     networkStatus: previous.networkStatus,
     tempImageStore: previous.tempImageStore,
@@ -128,11 +129,12 @@ void main() {
       secureKeyStore: secureKeyStore,
     );
 
-    // 1) AI 配置：三项保存到本地（先配置，后续提问与生成才可用）。
+    // 1) AI 配置：四行保存到本地（Key 非空即走真实调用）。
     await tapTab(tester, '我的');
     await tester.enterText(profileField(0), baseUrl);
     await tester.enterText(profileField(1), model);
-    await tester.enterText(profileField(2), apiKey);
+    await tester.enterText(profileField(2), 'glm-4.5-flash');
+    await tester.enterText(profileField(3), apiKey);
     await tester.tap(find.text('保存配置'));
     await tester.pump();
     await tester.pump();
@@ -242,13 +244,19 @@ void main() {
     await tester.tap(find.byIcon(LucideIcons.arrowLeft));
     await tester.pumpAndSettle();
 
-    // AI 配置：三项恢复，Key 仍为掩码。
+    // AI 配置：四行恢复，Key 仍为掩码。
     await tapTab(tester, '我的');
     expect(tester.widget<TextField>(profileField(0)).controller!.text, baseUrl);
     expect(tester.widget<TextField>(profileField(1)).controller!.text, model);
-    final TextField apiKeyField = tester.widget<TextField>(profileField(2));
-    expect(apiKeyField.controller!.text, apiKey);
-    expect(apiKeyField.obscureText, isTrue);
+    expect(
+      tester.widget<TextField>(profileField(2)).controller!.text,
+      'glm-4.5-flash',
+    );
+    expect(
+      tester.widget<TextField>(profileField(3)).controller!.text,
+      apiKey,
+    );
+    expect(renderedFieldText(tester, profileField(3)), isNot(apiKey));
 
     // 数据库里 Key 不在偏好存储，只出现在安全存储。
     expect(configStore.values.values, isNot(contains(apiKey)));

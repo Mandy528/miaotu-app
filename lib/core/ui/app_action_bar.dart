@@ -30,14 +30,11 @@ class AppAction {
 class AppActionBar extends StatefulWidget {
   const AppActionBar({
     super.key,
-    required this.title,
     required this.actions,
     required this.onClose,
     this.selectionCount = 1,
   });
 
-  /// 当前选中条目的标题。
-  final String title;
   final List<AppAction> actions;
   final VoidCallback onClose;
   final int selectionCount;
@@ -101,22 +98,12 @@ class _AppActionBarState extends State<AppActionBar>
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        widget.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.auxiliaryTertiary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      '长按选中 ${widget.selectionCount} 项',
-                      style: AppTextStyles.auxiliaryTertiary,
-                    ),
-                  ],
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '长按选中 ${widget.selectionCount} 项',
+                    style: AppTextStyles.auxiliaryTertiary,
+                  ),
                 ),
               ),
               Row(

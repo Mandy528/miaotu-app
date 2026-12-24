@@ -7,6 +7,7 @@ import 'package:miaotu/core/network/ai_client.dart';
 import 'package:miaotu/core/network/ai_models.dart';
 import 'package:miaotu/core/ui/app_motion.dart';
 import 'package:miaotu/core/ui/app_primary_button.dart';
+import 'package:miaotu/core/ui/design_tokens.dart';
 import 'package:miaotu/core/utils/date_format.dart';
 import 'package:miaotu/features/notes/data/note_repository.dart';
 import 'package:miaotu/features/notes/domain/note.dart';
@@ -265,6 +266,14 @@ void main() {
 
       expect(find.byKey(const ValueKey<String>('action-bar')), findsOneWidget);
       expect(find.text('长按选中 1 项'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('action-bar')),
+          matching: find.text('二次函数闭区间最值'),
+        ),
+        findsNothing,
+        reason: '操作条顶部只显示选中数量，不重复条目标题',
+      );
       expect(find.byKey(const ValueKey<String>('action-edit')), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('action-delete')), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('action-move')), findsNothing);
@@ -294,7 +303,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey<String>('note-delete-cancel')));
       await tester.pumpAndSettle();
-      expect(find.text('待删笔记'), findsNWidgets(2), reason: '列表卡与操作条标题');
+      expect(find.text('待删笔记'), findsOneWidget);
 
       await longPressSelection(tester, find.text('待删笔记').first);
       await tester.tap(find.byKey(const ValueKey<String>('action-delete')));
@@ -493,6 +502,33 @@ void main() {
       );
       await tester.pump();
       expect(send, findsOneWidget);
+    });
+
+    testWidgets('对话中输入区外侧延续灰底，不出现白色底条', (
+      WidgetTester tester,
+    ) async {
+      await pumpApp(tester);
+      await tapTab(tester, '答疑');
+
+      ColoredBox area = tester.widget<ColoredBox>(
+        find.byKey(const ValueKey<String>('qa-input-area')),
+      );
+      expect(area.color, AppColors.bg);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('qa-input')),
+        '解方程 x-1=0',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey<String>('qa-send')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      area = tester.widget<ColoredBox>(
+        find.byKey(const ValueKey<String>('qa-input-area')),
+      );
+      expect(area.color, AppColors.bgGroup);
     });
 
     testWidgets('首页只有今日进度卡带流光，其他页面没有', (WidgetTester tester) async {

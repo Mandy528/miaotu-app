@@ -241,7 +241,6 @@ class _QuestionListPageState extends ConsumerState<QuestionListPage> {
                       right: 0,
                       bottom: 0,
                       child: AppActionBar(
-                        title: _selected!.questionText,
                         actions: <AppAction>[
                           AppAction(
                             id: 'move',

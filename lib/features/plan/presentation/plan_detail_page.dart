@@ -149,7 +149,6 @@ class _PlanDetailPageState extends ConsumerState<PlanDetailPage> {
                 right: 0,
                 bottom: 0,
                 child: AppActionBar(
-                  title: _selected!.title,
                   actions: <AppAction>[
                     AppAction(
                       id: 'reschedule',

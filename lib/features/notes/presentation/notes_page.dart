@@ -214,7 +214,6 @@ class _NotesPageState extends ConsumerState<NotesPage> {
                       right: 0,
                       bottom: 0,
                       child: AppActionBar(
-                        title: _selected!.title,
                         actions: <AppAction>[
                           AppAction(
                             id: 'edit',

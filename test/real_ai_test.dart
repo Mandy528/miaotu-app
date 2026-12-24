@@ -13,6 +13,7 @@ import 'package:miaotu/core/network/ai_models.dart';
 import 'package:miaotu/core/network/dio_ai_client.dart';
 import 'package:miaotu/core/storage/api_config.dart';
 import 'package:miaotu/core/storage/config_store.dart';
+import 'package:miaotu/core/submission/submission_failure.dart';
 import 'package:miaotu/core/ui/app_demo_banner.dart';
 import 'package:miaotu/core/utils/plain_text.dart';
 import 'package:sqflite/sqflite.dart';
@@ -498,6 +499,62 @@ void main() {
     });
   });
 
+  group('失败文案与动作归一', () {
+    test('AC-13/AC-14/AC-15 七类失败的文案与去向只有一处定义', () {
+      expect(
+        SubmissionCopy.aiFailureMessage(AiFailureKind.invalidKey, SubmissionTarget.qa),
+        'API Key 无效或已过期',
+      );
+      expect(
+        SubmissionCopy.aiFailureMessage(
+          AiFailureKind.modelNotFound,
+          SubmissionTarget.qa,
+        ),
+        '模型名不存在',
+      );
+      expect(
+        SubmissionCopy.aiFailureMessage(
+          AiFailureKind.rateLimited,
+          SubmissionTarget.plan,
+        ),
+        '当前模型拥挤，稍后再试',
+      );
+      expect(
+        SubmissionCopy.aiFailureMessage(
+          AiFailureKind.timeout,
+          SubmissionTarget.qa,
+        ),
+        '服务不可达，可稍后重试',
+      );
+      expect(
+        SubmissionCopy.aiFailureMessage(
+          AiFailureKind.parseFailure,
+          SubmissionTarget.qa,
+        ),
+        '回答格式不对，请重试',
+      );
+
+      expect(AiFailureActions.needsConfigure(AiFailureKind.invalidKey), isTrue);
+      expect(
+        AiFailureActions.needsConfigure(AiFailureKind.modelNotFound),
+        isTrue,
+      );
+      expect(
+        AiFailureActions.needsChangeModel(AiFailureKind.rateLimited),
+        isTrue,
+      );
+      expect(AiFailureActions.needsConfigure(AiFailureKind.rateLimited), isFalse);
+      expect(
+        AiFailureActions.label(AiFailureAction.configure),
+        '去配置',
+      );
+      expect(
+        AiFailureActions.label(AiFailureAction.changeModel),
+        '去换模型',
+      );
+    });
+  });
+
   group('展示层排版兜底', () {
     test('AC-20 剥掉残留的 LaTeX 定界符，正文不动', () {
       expect(PlainText.stripMathDelimiters(r'\(x^2\)'), 'x^2');
@@ -618,6 +675,43 @@ void main() {
       // 第二次请求带上了第一轮的上下文（SPEC M11 2.4）。
       final List<Object?> messages = _messages(request);
       expect(messages.length, greaterThan(2));
+    });
+
+    testWidgets('AC-14 模型名不存在：只给「去配置」，不给重试', (
+      WidgetTester tester,
+    ) async {
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (RequestOptions options) => errorBody(404, code: 1211),
+      );
+      final Dio dio = Dio();
+      dio.httpClientAdapter = adapter;
+      final FakeConfigStore configStore = FakeConfigStore.configured();
+      final FakeSecureKeyStore secureKeyStore = FakeSecureKeyStore.configured();
+      final AiClientRouter router = AiClientRouter(
+        configReader: () => readApiConfig(configStore, secureKeyStore),
+        demo: MockAiClient(latency: Duration.zero),
+        real: DioAiClient(
+          configReader: () => readApiConfig(configStore, secureKeyStore),
+          dio: dio,
+        ),
+      );
+      await pumpApp(
+        tester,
+        configStore: configStore,
+        secureKeyStore: secureKeyStore,
+        aiClient: router,
+      );
+
+      await tapTab(tester, '答疑');
+      await tester.enterText(_qaInput, '模型名写错的问题');
+      await tester.pump();
+      await tester.tap(_qaSend);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('模型名不存在'), findsOneWidget);
+      expect(find.text('去配置'), findsOneWidget);
+      expect(find.text('重试'), findsNothing);
     });
 
     testWidgets('AC-13 Key 无效：错误卡给文案与「去配置」，且不进离线队列', (

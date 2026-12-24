@@ -81,7 +81,9 @@ class AppDependencies {
       BaseOptions(
         connectTimeout: const Duration(seconds: 15),
         contentType: Headers.jsonContentType,
-        responseType: ResponseType.json,
+        // 不交给 dio 解析：统一取原文再自己归一（P1-2）。
+        // 否则网关返回的 HTML 5xx 会在 transform 阶段变成「断网」，既看不到状态码也看不到响应体。
+        responseType: ResponseType.plain,
       ),
     );
     final DioAiClient realClient = DioAiClient(

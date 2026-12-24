@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 真实 AI 调用必需：Flutter 只在 debug / profile 变体注入 INTERNET，
+         release 只合并本清单，缺声明会导致真机所有网络请求失败（M11 P1-1）。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- 网络状态只读系统连接事件，用于离线排队与联网续跑（SPEC M4 4）。 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 每日提醒：本地通知与开机后重排（SPEC M5 2.4、2.5）。 -->

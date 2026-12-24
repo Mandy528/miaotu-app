@@ -41,9 +41,14 @@ abstract final class AppShadows {
     BoxShadow(color: Color(0x80A8C0DC), offset: Offset(0, 4), blurRadius: 12),
   ];
 
-  /// DESIGN.md 6.20 长按选中的抬高阴影（primary-deep 18%）。
+  /// DESIGN.md 6.20 长按选中的抬高阴影：`0 6px 16px rgba(31,35,40,0.10)`。
   static const List<BoxShadow> selected = <BoxShadow>[
-    BoxShadow(color: Color(0x2E5F7FA8), offset: Offset(0, 6), blurRadius: 18),
+    BoxShadow(color: Color(0x1A1F2328), offset: Offset(0, 6), blurRadius: 16),
+  ];
+
+  /// 无阴影（透明占位）：与 [selected] 等长，便于选中态做插值。
+  static const List<BoxShadow> none = <BoxShadow>[
+    BoxShadow(color: Color(0x00000000), offset: Offset(0, 6), blurRadius: 16),
   ];
 }
 

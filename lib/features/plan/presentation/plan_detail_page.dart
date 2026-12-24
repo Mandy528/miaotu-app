@@ -7,6 +7,7 @@ import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_action_bar.dart';
 import '../../../core/ui/app_date_picker_sheet.dart';
 import '../../../core/ui/app_primary_button.dart';
+import '../../../core/ui/app_selection_frame.dart';
 import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
@@ -313,15 +314,11 @@ class _TaskRow extends StatelessWidget {
         key: ValueKey<String>('plan-task-${task.id}'),
         behavior: HitTestBehavior.opaque,
         onLongPress: () => onLongPress(task),
-        child: Container(
-          decoration: BoxDecoration(
-            color: selected ? AppColors.bg : null,
-            borderRadius: BorderRadius.circular(AppRadius.control),
-            border: selected
-                ? Border.all(color: AppColors.primaryDeep, width: 2)
-                : null,
-            boxShadow: selected ? AppShadows.selected : null,
-          ),
+        child: AppSelectionFrame(
+          selected: selected,
+          radius: AppRadius.control,
+          baseColor: Colors.transparent,
+          baseShadow: AppShadows.none,
           child: content,
         ),
       ),

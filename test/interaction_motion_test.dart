@@ -7,6 +7,7 @@ import 'package:miaotu/core/network/ai_client.dart';
 import 'package:miaotu/core/network/ai_models.dart';
 import 'package:miaotu/core/ui/app_motion.dart';
 import 'package:miaotu/core/ui/app_primary_button.dart';
+import 'package:miaotu/core/ui/app_selection_frame.dart';
 import 'package:miaotu/core/ui/design_tokens.dart';
 import 'package:miaotu/core/utils/date_format.dart';
 import 'package:miaotu/features/notes/data/note_repository.dart';
@@ -257,12 +258,23 @@ void main() {
       WidgetTester tester,
     ) async {
       final AppDependencies dependencies = await pumpApp(tester);
-      await seedNote(tester, dependencies, '二次函数闭区间最值');
+      final int noteId = await seedNote(tester, dependencies, '二次函数闭区间最值');
       await openNotes(tester);
 
       final Finder card = find.text('二次函数闭区间最值');
       expect(card, findsOneWidget);
       await longPressSelection(tester, card);
+
+      // DESIGN.md 6.20：1.5 px 渐变描边 + surface-tint 底 + 抬高阴影。
+      final AppSelectionFrame frame = tester.widget<AppSelectionFrame>(
+        find.descendant(
+          of: find.byKey(ValueKey<String>('note-card-$noteId')),
+          matching: find.byType(AppSelectionFrame),
+        ),
+      );
+      expect(frame.selected, isTrue);
+      expect(AppSelectionBorderPainter.strokeWidth, 1.5);
+      expect(AppShadows.selected.single.blurRadius, 16);
 
       expect(find.byKey(const ValueKey<String>('action-bar')), findsOneWidget);
       expect(find.text('长按选中 1 项'), findsOneWidget);
@@ -281,6 +293,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('action-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey<String>('action-bar')), findsNothing);
+      final AppSelectionFrame cleared = tester.widget<AppSelectionFrame>(
+        find.descendant(
+          of: find.byKey(ValueKey<String>('note-card-$noteId')),
+          matching: find.byType(AppSelectionFrame),
+        ),
+      );
+      expect(cleared.selected, isFalse, reason: '× 取消选中后回到未选中样式');
 
       final List<Map<String, Object?>> rows = await queryDb(
         tester,
@@ -337,6 +356,13 @@ void main() {
       await tester.pumpAndSettle();
 
       await longPressSelection(tester, find.text('背单词'));
+      expect(
+        tester
+            .widgetList<AppSelectionFrame>(find.byType(AppSelectionFrame))
+            .where((AppSelectionFrame frame) => frame.selected),
+        isNotEmpty,
+        reason: '任务行同用一套选中态',
+      );
       expect(find.text('改日期'), findsOneWidget);
       expect(find.text('编辑'), findsOneWidget);
       expect(find.text('删除'), findsOneWidget);
@@ -384,6 +410,13 @@ void main() {
         tester,
         find.byKey(ValueKey<String>('question-row-$questionId')),
       );
+      final AppSelectionFrame questionFrame = tester.widget<AppSelectionFrame>(
+        find.descendant(
+          of: find.byKey(ValueKey<String>('question-row-$questionId')),
+          matching: find.byType(AppSelectionFrame),
+        ),
+      );
+      expect(questionFrame.selected, isTrue, reason: '错题行同用一套选中态');
       expect(find.byKey(const ValueKey<String>('action-move')), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('action-toggle-mastered')),

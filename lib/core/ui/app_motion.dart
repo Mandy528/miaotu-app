@@ -19,6 +19,7 @@ abstract final class AppMotion {
   static const Duration menuItem = Duration(milliseconds: 60);
   static const Duration rangeBand = Duration(milliseconds: 180);
   static const Duration focus = Duration(milliseconds: 150);
+  static const Duration selection = Duration(milliseconds: 150);
   static const Duration glowLoop = Duration(milliseconds: 3400);
   static const Duration ringLoop = Duration(milliseconds: 2600);
   static const Duration skeletonLoop = Duration(milliseconds: 1200);

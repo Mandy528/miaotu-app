@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/ui/app_action_bar.dart';
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_motion.dart';
+import '../../../core/ui/app_selection_frame.dart';
 import '../../../core/ui/app_text_button.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
@@ -360,15 +361,11 @@ class _QuestionRow extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         onLongPress: onLongPress,
-        child: Container(
-          decoration: BoxDecoration(
-            color: selected ? AppColors.bg : null,
-            borderRadius: BorderRadius.circular(AppRadius.control),
-            border: selected
-                ? Border.all(color: AppColors.primaryDeep, width: 2)
-                : null,
-            boxShadow: selected ? AppShadows.selected : null,
-          ),
+        child: AppSelectionFrame(
+          selected: selected,
+          radius: AppRadius.control,
+          baseColor: Colors.transparent,
+          baseShadow: AppShadows.none,
           child: Column(
             children: <Widget>[
               Padding(

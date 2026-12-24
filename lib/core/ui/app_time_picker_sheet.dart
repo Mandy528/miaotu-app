@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_motion.dart';
 import 'app_primary_button.dart';
 import 'design_tokens.dart';
 
@@ -193,15 +194,15 @@ class _TimeColumnState extends State<_TimeColumn> {
       return;
     }
     _settling = true;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (AppMotion.reduce(context)) {
       _controller.jumpTo(target);
       _settling = false;
       return;
     }
     await _controller.animateTo(
       target,
-      duration: const Duration(milliseconds: 120),
-      curve: Curves.easeOut,
+      duration: AppMotion.reducedFade,
+      curve: AppMotion.enterCurve,
     );
     _settling = false;
   }

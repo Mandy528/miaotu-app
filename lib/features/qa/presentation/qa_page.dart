@@ -206,12 +206,17 @@ class _QaPageState extends ConsumerState<QaPage> {
                     ),
                   ),
           ),
-          QaInputBar(
-            controller: _input,
-            canSend: canSend,
-            onSend: _send,
-            onPickCamera: () => _pick(QuestionImageSource.camera),
-            onPickAlbum: () => _pick(QuestionImageSource.album),
+          ColoredBox(
+            key: const ValueKey<String>('qa-input-area'),
+            // 对话区为灰底时，输入区外侧也保持灰底，避免容器下方露出白色底条。
+            color: state.isEmpty ? AppColors.bg : AppColors.bgGroup,
+            child: QaInputBar(
+              controller: _input,
+              canSend: canSend,
+              onSend: _send,
+              onPickCamera: () => _pick(QuestionImageSource.camera),
+              onPickAlbum: () => _pick(QuestionImageSource.album),
+            ),
           ),
         ],
       ),

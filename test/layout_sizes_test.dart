@@ -145,14 +145,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('考试内容'), findsOneWidget);
-      expect(find.text('截止日期'), findsOneWidget);
+      expect(find.text('计划周期'), findsOneWidget);
       await expectNoLayoutError(tester, '计划输入页');
 
       await tester.enterText(planExamField(), '考研英语一');
-      await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
+      await tester.tap(find.byKey(const ValueKey<String>('plan-period-row')));
       await tester.pumpAndSettle();
-      await expectNoLayoutError(tester, '日期弹层');
-      await selectDay(tester, DateTime.now().add(const Duration(days: 10)));
+      await expectNoLayoutError(tester, '区间日历弹层');
+      await tapRangeDay(tester, DateTime.now());
+      await tapRangeDay(tester, DateTime.now().add(const Duration(days: 10)));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('range-picker-confirm')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('生成计划'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));

@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/home/presentation/home_page.dart';
@@ -16,6 +16,7 @@ import '../features/wrong_book/presentation/question_detail_page.dart';
 import '../features/wrong_book/presentation/question_list_page.dart';
 import '../features/wrong_book/presentation/review_page.dart';
 import '../features/wrong_book/presentation/wrong_book_page.dart';
+import 'app_page.dart';
 import 'app_shell.dart';
 
 /// 底部 5 Tab 的路由骨架（SPEC M2 2.2）。
@@ -72,8 +73,8 @@ GoRouter createAppRouter({GlobalKey<NavigatorState>? rootNavigatorKey}) {
                   GoRoute(
                     path: 'new',
                     pageBuilder: (BuildContext context, GoRouterState state) =>
-                        MaterialPage<void>(
-                          child: PlanInputPage(
+                        appPage(
+                          PlanInputPage(
                             // 方向咨询转计划只预填文本，不预填截止日期（SPEC M9 2.3）。
                             initialExamContent:
                                 state.uri.queryParameters['exam'] ?? '',
@@ -100,72 +101,69 @@ GoRouter createAppRouter({GlobalKey<NavigatorState>? rootNavigatorKey}) {
         path: '/plan/generating',
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            const MaterialPage<void>(child: PlanGeneratingPage()),
+            appPage(const PlanGeneratingPage()),
       ),
       GoRoute(
         path: '/plan/preview',
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            const MaterialPage<void>(child: PlanPreviewPage()),
+            appPage(const PlanPreviewPage()),
       ),
       GoRoute(
         path: '/plan/detail',
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            const MaterialPage<void>(child: PlanDetailPage()),
+            appPage(const PlanDetailPage()),
       ),
       GoRoute(
         path: '/plan/records',
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            const MaterialPage<void>(child: CheckinRecordsPage()),
+            appPage(const CheckinRecordsPage()),
       ),
       // P-14 / P-15 笔记：从「我的」进入的二级页面，不显示底部 Tab（SPEC M8 2.1）。
       GoRoute(
         path: '/notes',
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            const MaterialPage<void>(child: NotesPage()),
+            appPage(const NotesPage()),
       ),
       GoRoute(
         path: '/notes/detail',
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            const MaterialPage<void>(child: NoteDetailPage()),
+            appPage(const NoteDetailPage()),
       ),
       GoRoute(
         path: '/wrong-book/questions/:categoryId',
         parentNavigatorKey: rootNavigatorKey,
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            MaterialPage<void>(
-              child: QuestionListPage(
-                categoryId:
-                    int.tryParse(state.pathParameters['categoryId'] ?? '') ?? 0,
-              ),
-            ),
+        pageBuilder: (BuildContext context, GoRouterState state) => appPage(
+          QuestionListPage(
+            categoryId:
+                int.tryParse(state.pathParameters['categoryId'] ?? '') ?? 0,
+          ),
+        ),
       ),
       GoRoute(
         path: '/wrong-book/question/:id',
         parentNavigatorKey: rootNavigatorKey,
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            MaterialPage<void>(
-              child: QuestionDetailPage(
-                questionId:
-                    int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
-              ),
-            ),
+        pageBuilder: (BuildContext context, GoRouterState state) => appPage(
+          QuestionDetailPage(
+            questionId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+          ),
+        ),
       ),
       GoRoute(
         path: '/wrong-book/review/:categoryId',
         parentNavigatorKey: rootNavigatorKey,
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            MaterialPage<void>(
-              child: ReviewPage(
-                categoryId:
-                    int.tryParse(state.pathParameters['categoryId'] ?? '') ?? 0,
-              ),
-            ),
+        pageBuilder: (BuildContext context, GoRouterState state) => appPage(
+          ReviewPage(
+            categoryId:
+                int.tryParse(state.pathParameters['categoryId'] ?? '') ?? 0,
+          ),
+        ),
       ),
     ],
   );
 }
+

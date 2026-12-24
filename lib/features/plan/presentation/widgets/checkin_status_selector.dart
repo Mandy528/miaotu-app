@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/ui/app_motion.dart';
 import '../../../../core/ui/design_tokens.dart';
 import '../../domain/checkin_status.dart';
 
@@ -66,8 +67,10 @@ class _StatusButton extends StatelessWidget {
         key: ValueKey<String>('checkin-$taskId-${value.dbValue}'),
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
           height: 32,
+          duration: AppMotion.oneShot(context, AppMotion.checkinFill),
+          curve: AppMotion.enterCurve,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -75,12 +78,13 @@ class _StatusButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.control),
             border: Border.all(color: border),
           ),
-          child: Text(
-            value.label,
+          child: AnimatedDefaultTextStyle(
+            duration: AppMotion.oneShot(context, AppMotion.checkinFill),
             style: AppTextStyles.auxiliary.copyWith(
               color: foreground,
               fontWeight: weight,
             ),
+            child: Text(value.label),
           ),
         ),
       ),

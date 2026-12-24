@@ -107,9 +107,7 @@ Future<void> fillRequest(
   required DateTime ddl,
 }) async {
   await tester.enterText(planExamField(), exam);
-  await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
-  await tester.pumpAndSettle();
-  await selectDay(tester, ddl);
+  await pickPlanPeriod(tester, start: DateTime.now(), end: ddl);
 }
 
 Future<void> submitRequest(WidgetTester tester) async {
@@ -179,28 +177,41 @@ void main() {
 
     expect(find.text('生成学习计划'), findsOneWidget);
     expect(find.text('考试内容'), findsOneWidget);
-    expect(find.text('截止日期'), findsOneWidget);
-    expect(find.text('选择日期'), findsOneWidget);
+    expect(find.text('计划周期'), findsOneWidget);
+    // 默认今天至 30 天后，直接可生成（SPEC M10 2.1）。
+    final String today = AppDate.today();
+    final String monthLater = AppDate.addDays(today, 30);
+    expect(
+      find.text(
+        '${today.replaceAll('-', '/')} – ${monthLater.replaceAll('-', '/')}',
+      ),
+      findsOneWidget,
+    );
     // 产品确认：P-08 保留底部 Tab。
     expect(find.byType(AppBottomNav), findsOneWidget);
   });
 
-  testWidgets('AC-03 需求输入校验：两项为空不可提交', (WidgetTester tester) async {
+  testWidgets('AC-03 需求输入校验：考试内容为空不可提交', (
+    WidgetTester tester,
+  ) async {
     await pumpApp(tester);
     await openPlanInput(tester);
 
     await tester.tap(find.text('生成计划'));
     await tester.pump();
     expect(find.text('请输入考试内容'), findsOneWidget);
-    expect(find.text('请选择截止日期'), findsOneWidget);
     expect(find.text('正在生成你的计划'), findsNothing);
 
     await tester.enterText(planExamField(), '考研英语一');
-    await tester.tap(find.text('生成计划'));
     await tester.pump();
     expect(find.text('请输入考试内容'), findsNothing);
-    expect(find.text('请选择截止日期'), findsOneWidget);
-    expect(find.text('正在生成你的计划'), findsNothing);
+    // 默认区间合法：主按钮可点（SPEC M10 AC-04）。
+    await tester.tap(find.text('生成计划'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('正在生成你的计划'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('AC-05/AC-06/AC-07 预览就地编辑 → 采纳 → 落库正确', (
@@ -385,7 +396,7 @@ void main() {
     ]);
   });
 
-  testWidgets('AC-09 截止日期早于今天时禁止采纳且不写库', (WidgetTester tester) async {
+  testWidgets('AC-09 过去日期不可选，无法生成已过期计划', (WidgetTester tester) async {
     final String plan = buildPlanJson(<Map<String, Object?>>[
       planPhase('打基础', <Map<String, String>>[planTask(today, '背单词 Unit 1–2')]),
     ]);
@@ -395,20 +406,36 @@ void main() {
     );
 
     await openPlanInput(tester);
-    await fillRequest(
-      tester,
-      exam: '考研英语一',
-      ddl: now.subtract(const Duration(days: 1)),
+    await tester.enterText(planExamField(), '考研英语一');
+    await tester.tap(find.byKey(const ValueKey<String>('plan-period-row')));
+    await tester.pumpAndSettle();
+
+    // 昨天在区间日历里不可选，区间保持默认（SPEC M10 2.1）。
+    final String yesterday = AppDate.iso(
+      now.subtract(const Duration(days: 1)),
     );
+    await tester.tap(
+      find.byKey(ValueKey<String>('range-picker-day-$yesterday')),
+    );
+    await tester.pump();
+    expect(find.text('已选 30 天'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('range-picker-confirm')),
+    );
+    await tester.pumpAndSettle();
     await submitRequest(tester);
     expect(find.text('预览计划'), findsOneWidget);
 
     await tester.tap(find.text('采纳计划'));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('截止日期已过，请返回重新生成'), findsOneWidget);
-    expect(await countDb(tester, dependencies, 'plans'), 0);
-    expect(await countDb(tester, dependencies, 'plan_tasks'), 0);
+    final List<Map<String, Object?>> plans = await queryDb(
+      tester,
+      dependencies,
+      'SELECT ddl FROM plans',
+    );
+    expect(plans.single['ddl'], AppDate.addDays(today, 30));
   });
 
   testWidgets('AC-10/AC-11/AC-12/AC-17 首页今日任务、三态打卡与进度', (

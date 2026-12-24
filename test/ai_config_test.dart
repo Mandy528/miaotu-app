@@ -37,7 +37,7 @@ void main() {
     expect(find.text('保存配置'), findsOneWidget);
     expect(find.text('喵途'), findsOneWidget);
     expect(find.text('关于喵途'), findsOneWidget);
-    expect(find.text('1.5.0'), findsOneWidget);
+    expect(find.text('1.6.0'), findsOneWidget);
     expect(find.text('数据说明'), findsOneWidget);
     expect(find.text('仅存本机'), findsOneWidget);
 
@@ -136,8 +136,9 @@ void main() {
       lessThan(tester.getTopLeft(find.byType(AppBottomNav)).dy),
     );
 
+    // 停留 1.6 s 后淡出（DESIGN.md 6.21）。
     await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('配置已保存'), findsNothing);
   });
 

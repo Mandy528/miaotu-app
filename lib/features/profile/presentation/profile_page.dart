@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_ip_image.dart';
+import '../../../core/ui/app_motion.dart';
 import '../../../core/ui/app_primary_button.dart';
 import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_toast.dart';
@@ -64,9 +65,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       Scrollable.ensureVisible(
         target,
         alignment: 0.05,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
+        duration: AppMotion.oneShot(context, AppMotion.toastEnter),
       );
       ref.read(aiConfigFocusProvider.notifier).consume();
     });
@@ -188,7 +187,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                         const _InfoRow(
                           icon: LucideIcons.info,
                           title: '关于喵途',
-                          meta: '1.5.0',
+                          meta: '1.6.0',
                         ),
                         Padding(
                           padding: const EdgeInsets.only(left: AppSpacing.page),

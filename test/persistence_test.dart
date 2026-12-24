@@ -146,9 +146,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(planExamField(), '考研英语一');
-    await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
-    await tester.pumpAndSettle();
-    await selectDay(tester, now.add(const Duration(days: 10)));
+    await pickPlanPeriod(
+      tester,
+      start: now,
+      end: now.add(const Duration(days: 10)),
+    );
     await tester.tap(find.text('生成计划'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/ui/app_motion.dart';
 import '../../../../core/ui/app_queued_bubble.dart';
 import '../../../../core/ui/app_text_button.dart';
 import '../../../../core/ui/design_tokens.dart';
@@ -80,14 +81,14 @@ class _QaPendingBubbleState extends State<QaPendingBubble>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1200),
+    duration: AppMotion.typingLoop,
   );
   bool _running = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bool reduceMotion = AppMotion.reduce(context);
     if (reduceMotion) {
       if (_running) {
         _controller.stop();
@@ -120,7 +121,7 @@ class _QaPendingBubbleState extends State<QaPendingBubble>
 
   @override
   Widget build(BuildContext context) {
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bool reduceMotion = AppMotion.reduce(context);
 
     return Align(
       alignment: Alignment.centerLeft,

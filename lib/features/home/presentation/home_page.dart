@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_ip_image.dart';
+import '../../../core/ui/app_motion.dart';
 import '../../../core/ui/app_primary_button.dart';
 import '../../../core/ui/app_progress_bar.dart';
 import '../../../core/ui/design_tokens.dart';
@@ -13,7 +16,8 @@ import '../../plan/domain/checkin_status.dart';
 import '../../plan/domain/plan_models.dart';
 import '../../plan/presentation/widgets/checkin_status_selector.dart';
 
-/// P-01 首页（SPEC M2 2.2）：问候 → 今日进度 → 今日任务三态打卡 → 悬浮答疑按钮。
+/// P-01 首页（SPEC M2 2.2）：问候 → 今日进度卡（全站唯一流光）→
+/// 今日任务三态打卡 → 悬浮答疑按钮（静态，不再呼吸）。
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
@@ -53,9 +57,13 @@ class HomePage extends ConsumerWidget {
                 else if (state.todayTasks.isEmpty)
                   const _NoTodayTasksCard()
                 else
-                  for (final PlanTaskEntry task
-                      in state.todayTasks) ...<Widget>[
-                    _TodayTaskCard(task: task),
+                  for (int index = 0;
+                      index < state.todayTasks.length;
+                      index++) ...<Widget>[
+                    AppStaggeredEntrance(
+                      index: index,
+                      child: _TodayTaskCard(task: state.todayTasks[index]),
+                    ),
                     const SizedBox(height: 12),
                   ],
               ],
@@ -72,6 +80,8 @@ class HomePage extends ConsumerWidget {
   }
 }
 
+/// 今日进度卡：全站唯一带流光边的卡（SPEC M10 2.5）。
+/// 同一屏只允许一个持续动效，因此悬浮按钮不再呼吸。
 class _TodayProgress extends StatelessWidget {
   const _TodayProgress({required this.state});
 
@@ -79,22 +89,130 @@ class _TodayProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return _GlowBorder(
+      key: const ValueKey<String>('home-progress-glow'),
+      child: AppCard(
+        child: Column(
           children: <Widget>[
-            Text('今日进度', style: AppTextStyles.bodyMedium),
-            Text(
-              '${state.todayDone} / ${state.todayTotal}',
-              style: AppTextStyles.auxiliary,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                Text('今日进度', style: AppTextStyles.bodyMedium),
+                Text(
+                  '${state.todayDone} / ${state.todayTotal}',
+                  style: AppTextStyles.auxiliary,
+                ),
+              ],
             ),
+            const SizedBox(height: 12),
+            AppProgressBar(value: state.todayProgress),
           ],
         ),
-        const SizedBox(height: 12),
-        AppProgressBar(value: state.todayProgress),
-      ],
+      ),
     );
+  }
+}
+
+/// DESIGN.md 6.21 流光边：1 px 渐变描边 3.4 s 线性循环；
+/// 开启「减少动态」时改为静态 1 px 描边。
+class _GlowBorder extends StatefulWidget {
+  const _GlowBorder({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_GlowBorder> createState() => _GlowBorderState();
+}
+
+class _GlowBorderState extends State<_GlowBorder>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: AppMotion.glowLoop,
+  );
+  bool _running = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final Duration? loop = AppMotion.loop(context, AppMotion.glowLoop);
+    if (loop == null) {
+      if (_running) {
+        _controller.stop();
+        _controller.value = 0;
+        _running = false;
+      }
+      return;
+    }
+    if (!_running) {
+      _controller.repeat();
+      _running = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool reduceMotion = AppMotion.reduce(context);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (BuildContext context, Widget? child) {
+        return CustomPaint(
+          foregroundPainter: _GlowBorderPainter(
+            progress: reduceMotion ? null : _controller.value,
+            radius: AppRadius.card,
+          ),
+          child: child,
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
+class _GlowBorderPainter extends CustomPainter {
+  const _GlowBorderPainter({required this.progress, required this.radius});
+
+  /// null 表示「减少动态」：画静态描边。
+  final double? progress;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final RRect border = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0.5, 0.5, size.width - 1, size.height - 1),
+      Radius.circular(radius),
+    );
+    final Paint paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final double? value = progress;
+    if (value == null) {
+      paint.color = AppColors.primary;
+    } else {
+      paint.shader = SweepGradient(
+        colors: const <Color>[
+          AppColors.divider,
+          AppColors.primary,
+          AppColors.primaryDeep,
+          AppColors.primary,
+          AppColors.divider,
+        ],
+        stops: const <double>[0, 0.32, 0.5, 0.68, 1],
+        transform: GradientRotation(value * 2 * math.pi),
+      ).createShader(Offset.zero & size);
+    }
+    canvas.drawRRect(border, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GlowBorderPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.radius != radius;
   }
 }
 
@@ -160,44 +278,9 @@ class _NoTodayTasksCard extends StatelessWidget {
 }
 
 /// DESIGN.md 6.16 首页悬浮答疑按钮：56 全圆、紧凑头像切图、shadow-fab。
-class _QaFloatingButton extends StatefulWidget {
+/// SPEC M10 2.7 / 6.21：IP 不再额外呼吸，保持静态。
+class _QaFloatingButton extends StatelessWidget {
   const _QaFloatingButton();
-
-  @override
-  State<_QaFloatingButton> createState() => _QaFloatingButtonState();
-}
-
-class _QaFloatingButtonState extends State<_QaFloatingButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _breath = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 4000),
-  );
-  late final Animation<double> _scale = Tween<double>(
-    begin: 1,
-    end: 1.025,
-  ).animate(CurvedAnimation(parent: _breath, curve: Curves.easeInOut));
-  bool _breathing = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (reduceMotion && _breathing) {
-      _breath.stop();
-      _breath.value = 0;
-      _breathing = false;
-    } else if (!reduceMotion && !_breathing) {
-      _breath.repeat(reverse: true);
-      _breathing = true;
-    }
-  }
-
-  @override
-  void dispose() {
-    _breath.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -206,22 +289,19 @@ class _QaFloatingButtonState extends State<_QaFloatingButton>
       button: true,
       child: GestureDetector(
         onTap: () => context.go('/qa'),
-        child: ScaleTransition(
-          scale: _scale,
-          child: Container(
-            width: 56,
-            height: 56,
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
-              shape: BoxShape.circle,
-              boxShadow: AppShadows.fab,
-            ),
-            child: ClipOval(
-              child: const AppIpImage(
-                variant: AppIpVariant.avatar,
-                size: 56,
-                fit: BoxFit.cover,
-              ),
+        child: Container(
+          width: 56,
+          height: 56,
+          decoration: const BoxDecoration(
+            color: AppColors.primary,
+            shape: BoxShape.circle,
+            boxShadow: AppShadows.fab,
+          ),
+          child: ClipOval(
+            child: const AppIpImage(
+              variant: AppIpVariant.avatar,
+              size: 56,
+              fit: BoxFit.cover,
             ),
           ),
         ),

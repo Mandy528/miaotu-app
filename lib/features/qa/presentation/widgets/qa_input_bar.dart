@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/ui/app_motion.dart';
 import '../../../../core/ui/design_tokens.dart';
 
-/// DESIGN.md 6.17 底部输入栏：高 64、白底、顶部 1px 分隔线、左右 12、元素间距 8；
-/// 拍照与相册各 40×40；输入框高 40、圆角 12、底 bg-group；
-/// 发送按钮 40 全圆，空输入或解答中置灰。
-class QaInputBar extends StatelessWidget {
+/// DESIGN.md 6.20 / SPEC M10 2.4 输入框改版：单容器双行。
+/// 上行输入 + 36 圆形发送；下行「拍照 / 相册」胶囊 + 右侧「回车发送」提示。
+/// 获焦时容器上浮 4 px 并出现 primary-deep 细边框；空输入或解答中发送不可点。
+class QaInputBar extends StatefulWidget {
   const QaInputBar({
     super.key,
     required this.controller,
@@ -23,73 +24,119 @@ class QaInputBar extends StatelessWidget {
   final VoidCallback onPickAlbum;
 
   @override
+  State<QaInputBar> createState() => _QaInputBarState();
+}
+
+class _QaInputBarState extends State<QaInputBar> {
+  final FocusNode _focus = FocusNode();
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChanged);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (_focused == _focus.hasFocus) {
+      return;
+    }
+    setState(() => _focused = _focus.hasFocus);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      height: AppInputBar.height,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: const BoxDecoration(
-        color: AppColors.bg,
-        border: Border(top: BorderSide(color: AppColors.divider)),
-      ),
-      child: Row(
-        children: <Widget>[
-          _QaIconAction(
-            key: const ValueKey<String>('qa-camera'),
-            icon: LucideIcons.camera,
-            label: '拍照',
-            onTap: onPickCamera,
+    final Duration duration = AppMotion.oneShot(context, AppMotion.focus);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: AnimatedContainer(
+        key: const ValueKey<String>('qa-input-container'),
+        duration: duration,
+        curve: AppMotion.enterCurve,
+        transform: Matrix4.translationValues(
+          0,
+          _focused ? -AppMotion.focusLift : 0,
+          0,
+        ),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        decoration: BoxDecoration(
+          color: AppColors.bg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: _focused ? AppColors.primaryDeep : AppColors.divider,
           ),
-          const SizedBox(width: 8),
-          _QaIconAction(
-            key: const ValueKey<String>('qa-album'),
-            icon: LucideIcons.image,
-            label: '相册',
-            onTap: onPickAlbum,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Container(
-              height: AppInputBar.fieldHeight,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: AppColors.bgGroup,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-              child: Center(
-                child: TextField(
-                  key: const ValueKey<String>('qa-input'),
-                  controller: controller,
-                  style: AppTextStyles.body,
-                  cursorColor: AppColors.primaryDeep,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) {
-                    if (canSend) {
-                      onSend();
-                    }
-                  },
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: '输入题目',
-                    hintStyle: AppTextStyles.body.copyWith(
-                      color: AppColors.textTertiary,
+          boxShadow: AppShadows.card,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey<String>('qa-input'),
+                    controller: widget.controller,
+                    focusNode: _focus,
+                    style: AppTextStyles.body,
+                    cursorColor: AppColors.primaryDeep,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) {
+                      if (widget.canSend) {
+                        widget.onSend();
+                      }
+                    },
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: '输入题目',
+                      hintStyle: AppTextStyles.body.copyWith(
+                        color: AppColors.textTertiary,
+                      ),
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                _QaSendButton(enabled: widget.canSend, onTap: widget.onSend),
+              ],
             ),
-          ),
-          const SizedBox(width: 8),
-          _QaSendButton(enabled: canSend, onTap: onSend),
-        ],
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                _QaPill(
+                  key: const ValueKey<String>('qa-camera'),
+                  icon: LucideIcons.camera,
+                  label: '拍照',
+                  onTap: widget.onPickCamera,
+                ),
+                const SizedBox(width: 8),
+                _QaPill(
+                  key: const ValueKey<String>('qa-album'),
+                  icon: LucideIcons.image,
+                  label: '相册',
+                  onTap: widget.onPickAlbum,
+                ),
+                const Spacer(),
+                const Text('回车发送', style: AppTextStyles.auxiliaryTertiary),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// 拍照 / 相册图标按钮：40×40、22 号线性图标。
-class _QaIconAction extends StatelessWidget {
-  const _QaIconAction({
+/// 下行胶囊：高 28、圆角 999、1 px divider 边框。
+class _QaPill extends StatelessWidget {
+  const _QaPill({
     super.key,
     required this.icon,
     required this.label,
@@ -108,17 +155,34 @@ class _QaIconAction extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: SizedBox(
-          width: AppInputBar.actionSize,
-          height: AppInputBar.actionSize,
-          child: Icon(icon, size: 22, color: AppColors.textSecondary),
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: AppColors.bg,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: AppColors.divider),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 14, color: AppColors.textSecondary),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: AppTextStyles.auxiliary.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// 发送按钮：可用时 primary 底 + 深色图标，否则 primary-soft 底 + 三级图标。
+/// 发送按钮：可用时 primary-deep 底 + 白色箭头，否则 primary-soft 底 + 三级图标。
 class _QaSendButton extends StatelessWidget {
   const _QaSendButton({required this.enabled, required this.onTap});
 
@@ -136,16 +200,16 @@ class _QaSendButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? onTap : null,
         child: Container(
-          width: AppInputBar.actionSize,
-          height: AppInputBar.actionSize,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
-            color: enabled ? AppColors.primary : AppColors.primarySoft,
+            color: enabled ? AppColors.primaryDeep : AppColors.primarySoft,
             shape: BoxShape.circle,
           ),
           child: Icon(
             LucideIcons.arrowUp,
-            size: 20,
-            color: enabled ? AppColors.textPrimary : AppColors.textTertiary,
+            size: 18,
+            color: enabled ? AppColors.bg : AppColors.textTertiary,
           ),
         ),
       ),

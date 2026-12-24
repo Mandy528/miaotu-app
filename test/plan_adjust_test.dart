@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -452,21 +452,14 @@ void main() {
     await openDetail(tester);
 
     final int taskId = await taskIdOf(tester, dependencies, '基础任务');
-    // 未打卡任务行可点、带箭头。
+    // 未打卡任务行可长按进入选中态（SPEC M10 2.2，点击弹层已取消）。
     expect(find.byKey(ValueKey<String>('plan-task-$taskId')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(ValueKey<String>('plan-task-$taskId')),
-        matching: find.byIcon(LucideIcons.chevronRight),
-      ),
-      findsOneWidget,
-    );
 
-    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await longPressSelection(tester, find.byKey(ValueKey<String>('plan-task-$taskId')));
     await tester.pumpAndSettle();
-    expect(find.text('改到其他日期'), findsOneWidget);
+    expect(find.text('改日期'), findsOneWidget);
     await tester.tap(
-      find.byKey(const ValueKey<String>('task-action-reschedule')),
+      find.byKey(const ValueKey<String>('action-reschedule')),
     );
     await tester.pumpAndSettle();
     await tester.tap(
@@ -505,10 +498,10 @@ void main() {
     await openDetail(tester);
 
     final int taskId = await taskIdOf(tester, dependencies, '今天任务 A');
-    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await longPressSelection(tester, find.byKey(ValueKey<String>('plan-task-$taskId')));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('task-action-reschedule')),
+      find.byKey(const ValueKey<String>('action-reschedule')),
     );
     await tester.pumpAndSettle();
 
@@ -545,9 +538,9 @@ void main() {
     await openDetail(tester);
 
     final int taskId = await taskIdOf(tester, dependencies, '原任务标题');
-    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await longPressSelection(tester, find.byKey(ValueKey<String>('plan-task-$taskId')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('task-action-rename')));
+    await tester.tap(find.byKey(const ValueKey<String>('action-rename')));
     await tester.pumpAndSettle();
     expect(find.text('编辑任务'), findsOneWidget);
 
@@ -633,9 +626,9 @@ void main() {
     await openDetail(tester);
 
     final int taskId = await taskIdOf(tester, dependencies, '唯一基础任务');
-    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await longPressSelection(tester, find.byKey(ValueKey<String>('plan-task-$taskId')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('task-action-delete')));
+    await tester.tap(find.byKey(const ValueKey<String>('action-delete')));
     await tester.pumpAndSettle();
     expect(find.text('删除后不可恢复'), findsOneWidget);
 
@@ -769,7 +762,7 @@ void main() {
           'name': '打基础',
           'tasks': <Object?>[
             <String, Object?>{'date': today, 'title': '当天任务'},
-            <String, Object?>{'date': tomorrow, 'title': '越界任务'},
+            <String, Object?>{'date': day(3), 'title': '越界任务'},
           ],
         },
       ],
@@ -784,12 +777,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(planExamField(), '考研英语一');
-    await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(ValueKey<String>('date-picker-day-$today')),
+    // 区间至少 1 天：起点今天、终点明天（SPEC M10 2.1）。
+    await pickPlanPeriod(
+      tester,
+      start: DateTime.now(),
+      end: DateTime.now().add(const Duration(days: 1)),
     );
-    await tester.pumpAndSettle();
     await tester.tap(find.text('生成计划'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -798,7 +791,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await dateOf(tester, dependencies, '当天任务'), today);
-    expect(await dateOf(tester, dependencies, '越界任务'), today);
+    expect(await dateOf(tester, dependencies, '越界任务'), tomorrow);
   });
 
   testWidgets('P1-1 既有越界任务在重排时夹到截止日并提示', (
@@ -905,10 +898,10 @@ void main() {
     await openDetail(tester);
 
     final int taskId = await taskIdOf(tester, dependencies, '基础任务');
-    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await longPressSelection(tester, find.byKey(ValueKey<String>('plan-task-$taskId')));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('task-action-reschedule')),
+      find.byKey(const ValueKey<String>('action-reschedule')),
     );
     await tester.pumpAndSettle();
     // 距「打基础」结束 4 天、距「强化」开始 1 天：归入更近的强化。
@@ -939,10 +932,10 @@ void main() {
     await openDetail(tester);
 
     final int taskId = await taskIdOf(tester, dependencies, '今天任务');
-    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await longPressSelection(tester, find.byKey(ValueKey<String>('plan-task-$taskId')));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('task-action-reschedule')),
+      find.byKey(const ValueKey<String>('action-reschedule')),
     );
     await tester.pumpAndSettle();
 
@@ -988,18 +981,21 @@ void main() {
     expect(await dateOf(tester, dependencies, '过期任务'), day(-2));
 
     final int taskId = await taskIdOf(tester, dependencies, '过期任务');
-    await tester.tap(find.byKey(ValueKey<String>('plan-task-$taskId')));
+    await longPressSelection(tester, find.byKey(ValueKey<String>('plan-task-$taskId')));
     await tester.pumpAndSettle();
-    expect(find.text('计划已过期'), findsOneWidget);
+    expect(find.text(PlanAdjustCopy.expiredNotice), findsWidgets);
 
+    // 改日期置灰：点了也不打开日历，任务日期不变。
     await tester.tap(
-      find.byKey(const ValueKey<String>('task-action-reschedule')),
+      find.byKey(const ValueKey<String>('action-reschedule')),
     );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('date-picker-range-hint')),
       findsNothing,
     );
-    expect(find.text('改到其他日期'), findsOneWidget);
+    expect(find.text('改到其他日期'), findsNothing);
+    expect(await dateOf(tester, dependencies, '过期任务'), day(-2));
   });
 }
+

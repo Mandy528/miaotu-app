@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/ui/app_bottom_nav.dart';
+import '../core/ui/app_motion.dart';
 import '../core/ui/app_toast.dart';
 import '../core/ui/design_tokens.dart';
 import '../features/plan/application/plan_controller.dart';
@@ -27,7 +28,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   late final AnimationController _transition = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 200),
+    duration: AppMotion.pageExit,
     value: 1,
   );
 
@@ -78,7 +79,7 @@ class _AppShellState extends ConsumerState<AppShell>
     if (oldWidget.navigationShell.currentIndex == _qaBranchIndex) {
       _resetDirectionOnLeave();
     }
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (AppMotion.reduce(context)) {
       _transition.value = 1;
     } else {
       _transition.forward(from: 0);
@@ -114,7 +115,7 @@ class _AppShellState extends ConsumerState<AppShell>
       body: AnimatedBuilder(
         animation: _transition,
         builder: (BuildContext context, Widget? child) {
-          final double progress = Curves.easeOut.transform(_transition.value);
+          final double progress = AppMotion.enterCurve.transform(_transition.value);
           return Opacity(
             opacity: progress,
             child: Transform.translate(

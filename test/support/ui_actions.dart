@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miaotu/core/ui/app_bottom_nav.dart';
+import 'package:miaotu/core/utils/date_format.dart';
 
 /// 点击底部 Tab 并等待切换动效结束。
 Future<void> tapTab(WidgetTester tester, String label) async {
@@ -42,3 +43,46 @@ Finder planNoteField() => find.descendant(
   of: find.byKey(const ValueKey<String>('plan-note-field')),
   matching: find.byType(TextField),
 );
+
+/// 区间日历：翻到目标月份（相对当前月）后点某一天。
+Future<void> tapRangeDay(WidgetTester tester, DateTime target) async {
+  final DateTime now = DateTime.now();
+  int delta = (target.year - now.year) * 12 + target.month - now.month;
+  while (delta > 0) {
+    await tester.tap(find.byKey(const ValueKey<String>('range-picker-next')));
+    await tester.pump();
+    delta -= 1;
+  }
+  while (delta < 0) {
+    await tester.tap(find.byKey(const ValueKey<String>('range-picker-prev')));
+    await tester.pump();
+    delta += 1;
+  }
+  await tester.tap(
+    find.byKey(ValueKey<String>('range-picker-day-${AppDate.iso(target)}')),
+  );
+  await tester.pump();
+}
+
+/// P-08 计划周期：打开区间日历 → 点起点 → 点终点 → 确定（SPEC M10 2.1）。
+/// 区间只在输入层，落库仍只取终点。
+Future<void> pickPlanPeriod(
+  WidgetTester tester, {
+  required DateTime start,
+  required DateTime end,
+}) async {
+  await tester.tap(find.byKey(const ValueKey<String>('plan-period-row')));
+  await tester.pumpAndSettle();
+  await tapRangeDay(tester, start);
+  await tapRangeDay(tester, end);
+  await tester.tap(
+    find.byKey(const ValueKey<String>('range-picker-confirm')),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// 长按列表条目进入选中态并等待操作条上浮（SPEC M10 2.2）。
+Future<void> longPressSelection(WidgetTester tester, Finder finder) async {
+  await tester.longPress(finder);
+  await tester.pumpAndSettle();
+}

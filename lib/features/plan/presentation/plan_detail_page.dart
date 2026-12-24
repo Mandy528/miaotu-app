@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/ui/app_card.dart';
+import '../../../core/ui/app_action_bar.dart';
 import '../../../core/ui/app_date_picker_sheet.dart';
 import '../../../core/ui/app_primary_button.dart';
+import '../../../core/ui/app_selection_frame.dart';
 import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
@@ -16,13 +18,58 @@ import '../domain/checkin_status.dart';
 import '../domain/plan_adjust.dart';
 import '../domain/plan_models.dart';
 
-/// P-11 计划详情（SPEC M7 2.2）：顶部概览与状态行 → 阶段卡片（未打卡行可点）
+/// P-11 计划详情（SPEC M7 2.2）：顶部概览与状态行 → 阶段卡片
 /// → 右上「更多」（按进度重排 / 重新生成）→ 底部固定「添加任务」。
-class PlanDetailPage extends ConsumerWidget {
+/// SPEC M10 2.2：任务点击弹层取消，改为长按浮出操作条（改日期 / 编辑 / 删除）。
+class PlanDetailPage extends ConsumerStatefulWidget {
   const PlanDetailPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlanDetailPage> createState() => _PlanDetailPageState();
+}
+
+class _PlanDetailPageState extends ConsumerState<PlanDetailPage> {
+  PlanTaskEntry? _selected;
+
+  void _select(PlanTaskEntry task) {
+    setState(() => _selected = task);
+  }
+
+  void _clearSelection() {
+    if (_selected != null) {
+      setState(() => _selected = null);
+    }
+  }
+
+  Future<void> _rescheduleSelected() async {
+    final PlanTaskEntry? task = _selected;
+    if (task == null) {
+      return;
+    }
+    setState(() => _selected = null);
+    await _rescheduleTask(context, ref, task);
+  }
+
+  Future<void> _editSelected() async {
+    final PlanTaskEntry? task = _selected;
+    if (task == null) {
+      return;
+    }
+    setState(() => _selected = null);
+    await _editTask(context, ref, task);
+  }
+
+  Future<void> _deleteSelected() async {
+    final PlanTaskEntry? task = _selected;
+    if (task == null) {
+      return;
+    }
+    setState(() => _selected = null);
+    await _deleteTask(context, ref, task);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final PlanState state = ref.watch(planControllerProvider);
     final ActivePlan? plan = state.plan;
     final List<PlanPhaseGroup> phases =
@@ -33,54 +80,98 @@ class PlanDetailPage extends ConsumerWidget {
       backgroundColor: AppColors.bgGroup,
       body: SafeArea(
         bottom: false,
-        child: Column(
+        child: Stack(
           children: <Widget>[
-            AppTopNav(
-              title: '计划详情',
-              onBack: () =>
-                  context.canPop() ? context.pop() : context.go('/plan'),
-              trailing: _MoreButton(onTap: () => _openPlanMoreSheet(context, ref)),
-            ),
-            Expanded(
-              child: plan == null
-                  ? const SizedBox.shrink()
-                  : ListView(
-                      padding: const EdgeInsets.all(AppSpacing.page),
-                      children: <Widget>[
-                        Text(plan.examContent, style: AppTextStyles.cardTitle),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${AppDate.monthDay(plan.ddl)} 截止 · '
-                          '${plan.totalCount} 项任务',
-                          style: AppTextStyles.auxiliary,
+            Column(
+              children: <Widget>[
+                AppTopNav(
+                  title: '计划详情',
+                  onBack: () =>
+                      context.canPop() ? context.pop() : context.go('/plan'),
+                  trailing: _MoreButton(
+                    onTap: () => _openPlanMoreSheet(context, ref),
+                  ),
+                ),
+                Expanded(
+                  child: plan == null
+                      ? const SizedBox.shrink()
+                      : NotificationListener<ScrollStartNotification>(
+                          onNotification:
+                              (ScrollStartNotification notification) {
+                                _clearSelection();
+                                return false;
+                              },
+                          child: ListView(
+                            padding: const EdgeInsets.all(AppSpacing.page),
+                            children: <Widget>[
+                              Text(
+                                plan.examContent,
+                                style: AppTextStyles.cardTitle,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${AppDate.monthDay(plan.ddl)} 截止 · '
+                                '${plan.totalCount} 项任务',
+                                style: AppTextStyles.auxiliary,
+                              ),
+                              for (final String notice in notices) ...<Widget>[
+                                const SizedBox(height: 4),
+                                Text(
+                                  notice,
+                                  key: ValueKey<String>('plan-status-$notice'),
+                                  style: AppTextStyles.auxiliaryTertiary,
+                                ),
+                              ],
+                              const SizedBox(height: AppSpacing.page),
+                              for (
+                                int index = 0;
+                                index < phases.length;
+                                index++
+                              ) ...<Widget>[
+                                _DetailPhaseCard(
+                                  group: phases[index],
+                                  phaseNumber: index + 1,
+                                  selectedId: _selected?.id,
+                                  onTaskLongPress: _select,
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                            ],
+                          ),
                         ),
-                        for (final String notice in notices) ...<Widget>[
-                          const SizedBox(height: 4),
-                          Text(
-                            notice,
-                            key: ValueKey<String>('plan-status-$notice'),
-                            style: AppTextStyles.auxiliaryTertiary,
-                          ),
-                        ],
-                        const SizedBox(height: AppSpacing.page),
-                        for (
-                          int index = 0;
-                          index < phases.length;
-                          index++
-                        ) ...<Widget>[
-                          _DetailPhaseCard(
-                            group: phases[index],
-                            phaseNumber: index + 1,
-                            onTaskTap: (PlanTaskEntry task) =>
-                                _openTaskSheet(context, ref, task),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                      ],
-                    ),
+                ),
+                if (plan != null)
+                  _AddTaskBar(onTap: () => _openTaskForm(context, ref)),
+              ],
             ),
-            if (plan != null)
-              _AddTaskBar(onTap: () => _openTaskForm(context, ref)),
+            if (_selected != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: AppActionBar(
+                  actions: <AppAction>[
+                    AppAction(
+                      id: 'reschedule',
+                      label: '改日期',
+                      enabled: !state.planExpired,
+                      onTap: _rescheduleSelected,
+                    ),
+                    AppAction(
+                      id: 'rename',
+                      label: '编辑',
+                      onTap: _editSelected,
+                    ),
+                    AppAction(
+                      id: 'delete',
+                      label: '删除',
+                      destructive: true,
+                      onTap: _deleteSelected,
+                    ),
+                  ],
+                  onClose: _clearSelection,
+                ),
+              ),
           ],
         ),
       ),
@@ -134,12 +225,14 @@ class _DetailPhaseCard extends StatelessWidget {
   const _DetailPhaseCard({
     required this.group,
     required this.phaseNumber,
-    required this.onTaskTap,
+    required this.selectedId,
+    required this.onTaskLongPress,
   });
 
   final PlanPhaseGroup group;
   final int phaseNumber;
-  final ValueChanged<PlanTaskEntry> onTaskTap;
+  final int? selectedId;
+  final ValueChanged<PlanTaskEntry> onTaskLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -159,9 +252,8 @@ class _DetailPhaseCard extends StatelessWidget {
             _TaskRow(
               task: task,
               showDivider: true,
-              onTap: task.status == CheckinStatus.done
-                  ? null
-                  : () => onTaskTap(task),
+              selected: task.id == selectedId,
+              onLongPress: onTaskLongPress,
             ),
         ],
       ),
@@ -169,20 +261,23 @@ class _DetailPhaseCard extends StatelessWidget {
   }
 }
 
-/// 任务行：已打卡（done）不可点、无箭头；其余带箭头可点（SPEC M7 2.2）。
+/// 任务行：已打卡（done）锁定、不可长按；其余长按浮出操作条（SPEC M10 2.2）。
 class _TaskRow extends StatelessWidget {
   const _TaskRow({
     required this.task,
     required this.showDivider,
-    required this.onTap,
+    required this.onLongPress,
+    this.selected = false,
   });
 
   final PlanTaskEntry task;
   final bool showDivider;
-  final VoidCallback? onTap;
+  final ValueChanged<PlanTaskEntry> onLongPress;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
+    final bool interactive = task.status != CheckinStatus.done;
     final Widget content = Column(
       children: <Widget>[
         if (showDivider) Container(height: 1, color: AppColors.divider),
@@ -203,30 +298,29 @@ class _TaskRow extends StatelessWidget {
                   color: _statusColor(task.status),
                 ),
               ),
-              if (onTap != null) ...<Widget>[
-                const SizedBox(width: 8),
-                const Icon(
-                  LucideIcons.chevronRight,
-                  size: 16,
-                  color: AppColors.textTertiary,
-                ),
-              ],
             ],
           ),
         ),
       ],
     );
 
-    if (onTap == null) {
+    if (!interactive) {
       return content;
     }
     return Semantics(
       button: true,
+      selected: selected,
       child: GestureDetector(
         key: ValueKey<String>('plan-task-${task.id}'),
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: content,
+        onLongPress: () => onLongPress(task),
+        child: AppSelectionFrame(
+          selected: selected,
+          radius: AppRadius.control,
+          baseColor: Colors.transparent,
+          baseShadow: AppShadows.none,
+          child: content,
+        ),
       ),
     );
   }
@@ -283,8 +377,6 @@ class _AddTaskBar extends StatelessWidget {
   }
 }
 
-enum _TaskAction { reschedule, rename, delete }
-
 enum _PlanAction { reorder, regenerate }
 
 @immutable
@@ -293,33 +385,6 @@ class _TaskFormValue {
 
   final String title;
   final String date;
-}
-
-Future<void> _openTaskSheet(
-  BuildContext context,
-  WidgetRef ref,
-  PlanTaskEntry task,
-) async {
-  final bool rangeAvailable = !ref.read(planControllerProvider).planExpired;
-  final _TaskAction? action = await showModalBottomSheet<_TaskAction>(
-    context: context,
-    backgroundColor: Colors.transparent,
-    builder: (BuildContext context) => _TaskActionSheet(
-      task: task,
-      rangeAvailable: rangeAvailable,
-    ),
-  );
-  if (action == null || !context.mounted) {
-    return;
-  }
-  switch (action) {
-    case _TaskAction.reschedule:
-      await _rescheduleTask(context, ref, task);
-    case _TaskAction.rename:
-      await _editTask(context, ref, task);
-    case _TaskAction.delete:
-      await _deleteTask(context, ref, task);
-  }
 }
 
 /// 改期：只给「今天 ~ 截止日」，不提供过去日期（SPEC M7 2.3）。
@@ -496,70 +561,6 @@ class _SheetContainer extends StatelessWidget {
   }
 }
 
-/// 任务操作弹层（DESIGN 6.19 更多操作）：标题行 + 三条操作 + 取消。
-class _TaskActionSheet extends StatelessWidget {
-  const _TaskActionSheet({required this.task, required this.rangeAvailable});
-
-  final PlanTaskEntry task;
-
-  /// 截止日已过时没有任何可选日期：改期行置灰并说明原因（DESIGN 6.3）。
-  final bool rangeAvailable;
-
-  @override
-  Widget build(BuildContext context) {
-    return _SheetContainer(
-      children: <Widget>[
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                '${AppDate.short(task.date)} · ${task.status.label}',
-                style: AppTextStyles.auxiliaryTertiary,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                task.title,
-                style: AppTextStyles.bodyMedium,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        _SheetActionRow(
-          actionKey: const ValueKey<String>('task-action-reschedule'),
-          icon: LucideIcons.calendar,
-          label: '改到其他日期',
-          enabled: rangeAvailable,
-          trailing: rangeAvailable ? null : '计划已过期',
-          onTap: () => Navigator.of(context).pop(_TaskAction.reschedule),
-        ),
-        _SheetActionRow(
-          actionKey: const ValueKey<String>('task-action-rename'),
-          icon: LucideIcons.pencil,
-          label: '编辑标题',
-          onTap: () => Navigator.of(context).pop(_TaskAction.rename),
-        ),
-        _SheetActionRow(
-          actionKey: const ValueKey<String>('task-action-delete'),
-          icon: LucideIcons.trash2,
-          label: '删除这项任务',
-          color: AppColors.error,
-          onTap: () => Navigator.of(context).pop(_TaskAction.delete),
-        ),
-        _SheetCancelRow(
-          actionKey: const ValueKey<String>('task-action-cancel'),
-          onTap: () => Navigator.of(context).pop(),
-        ),
-      ],
-    );
-  }
-}
-
 /// 计划级更多弹层：按进度重排 / 重新生成 / 取消。
 class _PlanMoreSheet extends StatelessWidget {
   const _PlanMoreSheet();
@@ -597,36 +598,21 @@ class _SheetActionRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.color = AppColors.textPrimary,
     this.showDivider = true,
-    this.enabled = true,
-    this.trailing,
   });
 
   final Key actionKey;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final Color color;
   final bool showDivider;
-
-  /// 置灰不可点（截止日已过时的改期入口）。
-  final bool enabled;
-
-  /// 行尾说明，例如「计划已过期」。
-  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final Color labelColor = enabled ? color : AppColors.textTertiary;
-    final Color iconColor = !enabled
-        ? AppColors.textTertiary
-        : (color == AppColors.textPrimary ? AppColors.textSecondary : color);
-
     return GestureDetector(
       key: actionKey,
       behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
+      onTap: onTap,
       child: Column(
         children: <Widget>[
           if (showDivider) Container(height: 1, color: AppColors.divider),
@@ -636,19 +622,11 @@ class _SheetActionRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Row(
                 children: <Widget>[
-                  Icon(icon, size: 20, color: iconColor),
+                  Icon(icon, size: 20, color: AppColors.textSecondary),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      label,
-                      style: AppTextStyles.body.copyWith(color: labelColor),
-                    ),
+                    child: Text(label, style: AppTextStyles.body),
                   ),
-                  if (trailing != null)
-                    Text(
-                      trailing!,
-                      style: AppTextStyles.auxiliaryTertiary,
-                    ),
                 ],
               ),
             ),

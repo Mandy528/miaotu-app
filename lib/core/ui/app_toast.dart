@@ -5,8 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'design_tokens.dart';
 import 'app_bottom_nav.dart';
+import 'app_motion.dart';
 
-/// DESIGN.md 6.12 短通知：一次只显示一条，2 秒自动消失。
+/// DESIGN.md 6.12 短通知：一次只显示一条；时长按 6.21 基线（入 200 ms、停留 1.6 s、出 200 ms）。
 class ToastController extends Notifier<String?> {
   Timer? _timer;
 
@@ -19,7 +20,7 @@ class ToastController extends Notifier<String?> {
   void show(String message) {
     _timer?.cancel();
     state = message;
-    _timer = Timer(const Duration(seconds: 2), () => state = null);
+    _timer = Timer(AppMotion.toastStay, () => state = null);
   }
 }
 
@@ -50,7 +51,7 @@ class AppToastHost extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final String? message = ref.watch(toastControllerProvider);
     final double inset = ref.watch(toastBottomInsetProvider);
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bool reduceMotion = AppMotion.reduce(context);
 
     return Positioned(
       left: 0,
@@ -64,9 +65,9 @@ class AppToastHost extends ConsumerWidget {
         child: Center(
           child: AnimatedSwitcher(
             duration: reduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
-            switchInCurve: Curves.easeOut,
+                ? AppMotion.reducedFade
+                : AppMotion.toastEnter,
+            switchInCurve: AppMotion.enterCurve,
             transitionBuilder: (Widget child, Animation<double> animation) {
               return FadeTransition(
                 opacity: animation,

@@ -3,18 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/ui/app_card.dart';
-import '../../../core/ui/app_text_button.dart';
-import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../../../core/utils/date_format.dart';
 import '../application/wrong_book_controller.dart';
 import '../domain/wrong_question.dart';
-import 'widgets/move_category_sheet.dart';
-import 'widgets/question_actions_sheet.dart';
 
 /// P-06 题目详情（SPEC M3 2.2 / M6 2.4）：题目卡（右上收录日期）+ 答案、知识点、
-/// 相似例题、容易踩的坑四张只读卡片；右上「更多」打开整理弹层。
+/// 相似例题、容易踩的坑四张只读卡片。
+/// SPEC M10 2.2：不再有「更多」入口，移动 / 标记掌握 / 删除统一走列表长按。
 class QuestionDetailPage extends ConsumerWidget {
   const QuestionDetailPage({super.key, required this.questionId});
 
@@ -37,14 +34,6 @@ class QuestionDetailPage extends ConsumerWidget {
               onBack: () => context.canPop()
                   ? context.pop()
                   : context.go('/wrong-book'),
-              trailing: question.value == null
-                  ? null
-                  : AppTextButton(
-                      key: const ValueKey<String>('question-more'),
-                      label: '更多',
-                      onPressed: () =>
-                          _openActions(context, ref, question.value!),
-                    ),
             ),
             Expanded(
               child: question.when(
@@ -61,107 +50,6 @@ class QuestionDetailPage extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _openActions(
-    BuildContext context,
-    WidgetRef ref,
-    WrongQuestion question,
-  ) async {
-    final QuestionAction? action = await showQuestionActionsSheet(
-      context,
-      mastered: question.mastered,
-    );
-    if (action == null || !context.mounted) {
-      return;
-    }
-    switch (action) {
-      case QuestionAction.move:
-        await _move(context, ref, question);
-      case QuestionAction.toggleMastered:
-        await _toggleMastered(context, ref, question);
-      case QuestionAction.delete:
-        await _delete(context, ref, question);
-    }
-  }
-
-  Future<void> _move(
-    BuildContext context,
-    WidgetRef ref,
-    WrongQuestion question,
-  ) async {
-    final int? targetId = await showMoveCategorySheet(
-      context,
-      currentCategoryId: question.categoryId,
-    );
-    if (targetId == null || !context.mounted) {
-      return;
-    }
-    final bool ok = await ref
-        .read(wrongBookControllerProvider.notifier)
-        .moveQuestion(
-          id: question.id,
-          fromCategoryId: question.categoryId,
-          toCategoryId: targetId,
-        );
-    if (!context.mounted) {
-      return;
-    }
-    ref
-        .read(toastControllerProvider.notifier)
-        .show(ok ? '已移动到其他分类' : '移动失败，请重试');
-  }
-
-  Future<void> _toggleMastered(
-    BuildContext context,
-    WidgetRef ref,
-    WrongQuestion question,
-  ) async {
-    final bool next = !question.mastered;
-    final bool ok = await ref
-        .read(wrongBookControllerProvider.notifier)
-        .setMastered(
-          id: question.id,
-          categoryId: question.categoryId,
-          mastered: next,
-        );
-    if (!context.mounted) {
-      return;
-    }
-    ref
-        .read(toastControllerProvider.notifier)
-        .show(
-          ok
-              ? (next ? '已标记为已掌握' : '已取消掌握')
-              : '保存失败，请重试',
-        );
-  }
-
-  Future<void> _delete(
-    BuildContext context,
-    WidgetRef ref,
-    WrongQuestion question,
-  ) async {
-    final bool confirmed = await showDeleteQuestionSheet(context);
-    if (!confirmed || !context.mounted) {
-      return;
-    }
-    final bool ok = await ref
-        .read(wrongBookControllerProvider.notifier)
-        .deleteQuestion(id: question.id, categoryId: question.categoryId);
-    if (!context.mounted) {
-      return;
-    }
-    if (!ok) {
-      ref.read(toastControllerProvider.notifier).show('删除失败，请重试');
-      return;
-    }
-    ref.read(toastControllerProvider.notifier).show('已删除这道题');
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      context.go('/wrong-book');
-    }
   }
 }
 

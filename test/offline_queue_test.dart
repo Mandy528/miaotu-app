@@ -115,9 +115,7 @@ Future<void> submitPlanRequest(
   required DateTime ddl,
 }) async {
   await tester.enterText(planExamField(), exam);
-  await tester.tap(find.byKey(const ValueKey<String>('plan-ddl-row')));
-  await tester.pumpAndSettle();
-  await selectDay(tester, ddl);
+  await pickPlanPeriod(tester, start: DateTime.now(), end: ddl);
   await tester.tap(find.text('生成计划'));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));

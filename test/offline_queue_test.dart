@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:miaotu/app/app_dependencies.dart';
 import 'package:miaotu/core/network/ai_client.dart';
+import 'package:miaotu/core/ui/app_demo_banner.dart';
 import 'package:miaotu/core/utils/date_format.dart';
 import 'package:miaotu/features/qa/presentation/widgets/qa_message_bubble.dart';
 import 'package:sqflite/sqflite.dart';
@@ -126,7 +127,7 @@ void main() {
   const String queuedHint = '不用重发，恢复网络后自动提交';
   const String defaultAnswer = '示例解答：先把方程化为一般形式，再判断能否因式分解。';
 
-  testWidgets('AC-01/AC-02 未配置拦截：提示一次、跳「我的」、不发请求不入队，返回输入仍在', (
+  testWidgets('AC-05 未配置 Key：演示标注条常驻、照样回答、不入队', (
     WidgetTester tester,
   ) async {
     final ScriptedAiClient aiClient = ScriptedAiClient();
@@ -137,35 +138,64 @@ void main() {
     );
 
     await openQa(tester);
+    // 空态就有标注条，且固定在顶部（不随消息滚动消失）。
+    expect(find.byType(AppDemoBanner), findsOneWidget);
+    expect(find.text('演示数据 · 未配置 API Key'), findsOneWidget);
+
     await typeAndSend(tester, '这道题怎么做');
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('请先完成 AI 配置'), findsOneWidget);
-    expect(currentTabIndex(tester), 4);
-    expect(find.text('AI 配置'), findsOneWidget);
-    expect(aiClient.qaCalls, 0);
+    expect(find.text(defaultAnswer), findsOneWidget);
+    expect(aiClient.qaCalls, 1);
+    expect(find.byType(AppDemoBanner), findsOneWidget);
     expect(await countDb(tester, dependencies, 'pending_submissions'), 0);
+  });
 
-    // 返回答疑页：原输入内容还在。
-    await tapTab(tester, '答疑');
-    expect(tester.widget<TextField>(qaInput).controller!.text, '这道题怎么做');
+  testWidgets('AC-05/AC-17 演示模式断网也不入队：直接用内置样本回答', (
+    WidgetTester tester,
+  ) async {
+    final FakeNetworkStatusMonitor network = FakeNetworkStatusMonitor();
+    final ScriptedAiClient aiClient = ScriptedAiClient();
+    final AppDependencies dependencies = await pumpApp(
+      tester,
+      aiConfigured: false,
+      aiClient: aiClient,
+      networkStatus: network,
+    );
+    network.setOnline(false);
+    await tester.pump();
 
-    // 填完三项并保存后返回答疑页：输入仍在，且这次能真正发出请求。
+    await openQa(tester);
+    await typeAndSend(tester, '断网时的演示提问');
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text(defaultAnswer), findsOneWidget);
+    expect(aiClient.qaCalls, 1);
+    expect(await countDb(tester, dependencies, 'pending_submissions'), 0);
+  });
+
+  testWidgets('AC-06 填入 Key 保存后标注条消失，下一次提问走真实链路', (
+    WidgetTester tester,
+  ) async {
+    final ScriptedAiClient aiClient = ScriptedAiClient();
+    await pumpApp(tester, aiConfigured: false, aiClient: aiClient);
+
+    await openQa(tester);
+    expect(find.byType(AppDemoBanner), findsOneWidget);
+
     await tapTab(tester, '我的');
-    await tester.enterText(profileField(0), 'https://api.miaotu.test/v1');
-    await tester.enterText(profileField(1), 'miaotu-test-model');
-    await tester.enterText(profileField(2), 'sk-miaotu-test');
+    await tester.enterText(profileField(3), 'sk-miaotu-test');
     await tester.tap(find.text('保存配置'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('配置已保存'), findsOneWidget);
 
     await tapTab(tester, '答疑');
-    expect(tester.widget<TextField>(qaInput).controller!.text, '这道题怎么做');
-    await tester.tap(qaSend);
-    await tester.pump();
+    expect(find.byType(AppDemoBanner), findsNothing);
+
+    await typeAndSend(tester, '这道题怎么做');
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text(defaultAnswer), findsOneWidget);
     expect(aiClient.qaCalls, 1);
+    expect(find.text(defaultAnswer), findsOneWidget);
   });
 
   testWidgets('AC-03/AC-04 断网入队：排队气泡 + 队列一条，联网后自动替换为回答', (

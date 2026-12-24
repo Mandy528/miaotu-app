@@ -181,15 +181,32 @@ class QaQueuedBubble extends StatelessWidget {
   }
 }
 
-/// 失败回答：一行原因 + 「重试」，重试复用原请求，不重复追加提问。
+/// 失败回答：一行原因 + 可选「去配置 / 去换模型」+ 「重试」，
+/// 重试复用原请求与上下文，不重复追加提问（SPEC M11 2.6）。
 class QaErrorBubble extends StatelessWidget {
-  const QaErrorBubble({super.key, required this.reason, required this.onRetry});
+  const QaErrorBubble({
+    super.key,
+    required this.reason,
+    required this.onRetry,
+    this.actionLabel,
+    this.onAction,
+    this.showRetry = true,
+  });
 
   final String reason;
   final VoidCallback onRetry;
 
+  /// 「去配置」或「去换模型」；为 null 时只显示重试。
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  /// 模型名不存在属于确定性失败，只给配置入口，不给重试。
+  final bool showRetry;
+
   @override
   Widget build(BuildContext context) {
+    final String? label = actionLabel;
+    final VoidCallback? action = onAction;
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
@@ -212,7 +229,17 @@ class QaErrorBubble extends StatelessWidget {
               style: AppTextStyles.body.copyWith(color: AppColors.error),
             ),
             const SizedBox(height: 4),
-            AppTextButton(label: '重试', onPressed: onRetry),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (label != null && action != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: AppTextButton(label: label, onPressed: action),
+                  ),
+                if (showRetry) AppTextButton(label: '重试', onPressed: onRetry),
+              ],
+            ),
           ],
         ),
       ),

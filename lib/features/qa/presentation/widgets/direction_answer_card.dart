@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/network/ai_models.dart';
 import '../../../../core/ui/design_tokens.dart';
+import '../../../../core/utils/plain_text.dart';
 
 /// DESIGN.md 6.17 方向回答卡：靠左整宽、白底、圆角左下 4，
 /// 固定四段（一句话结论 / 准备路径 / 关键节点 / 常见误区）全部展开；
@@ -43,7 +44,7 @@ class DirectionAnswerCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            answer.conclusion,
+            PlainText.stripMathDelimiters(answer.conclusion),
             style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
           ),
           _DirectionSection(
@@ -88,13 +89,16 @@ class DirectionAnswerCard extends StatelessWidget {
   /// 准备路径是有序要点。
   static String _ordered(List<String> items) {
     return <String>[
-      for (int i = 0; i < items.length; i++) '${i + 1}. ${items[i]}',
+      for (int i = 0; i < items.length; i++)
+        '${i + 1}. ${PlainText.stripMathDelimiters(items[i])}',
     ].join('\n');
   }
 
   /// 关键节点与常见误区是无序要点。
   static String _unordered(List<String> items) {
-    return items.map((String item) => '· $item').join('\n');
+    return items
+        .map((String item) => '· ${PlainText.stripMathDelimiters(item)}')
+        .join('\n');
   }
 }
 

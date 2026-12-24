@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/network/ai_models.dart';
 import '../../../../core/ui/design_tokens.dart';
+import '../../../../core/utils/plain_text.dart';
 
 /// DESIGN.md 6.17 AI 回答卡：靠左整宽、白底、圆角左下 4，
 /// 依次为答案 → 知识点 → 相似例题 → 容易踩的坑，全部展开；
@@ -35,7 +36,7 @@ class QaAnswerCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            answer.answer,
+            PlainText.stripMathDelimiters(answer.answer),
             style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
           ),
           _QaAnswerSection(title: '知识点', items: answer.knowledgePoints),
@@ -99,7 +100,7 @@ class _QaAnswerSection extends StatelessWidget {
           Text(title, style: AppTextStyles.bodyMedium),
           const SizedBox(height: 6),
           Text(
-            items.join(' · '),
+            items.map(PlainText.stripMathDelimiters).join(' · '),
             style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
           ),
         ],

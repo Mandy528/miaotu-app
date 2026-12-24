@@ -2,10 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/submission/submission_failure.dart';
-import '../../../core/ui/app_toast.dart';
-
-/// 「我的」页 AI 配置区的定位请求：未配置引导只触发一次（SPEC M4 2.1）。
+/// 「我的」页 AI 配置区的定位请求：从别处跳过来时只触发一次（SPEC M4 2.1）。
 class AiConfigFocus extends Notifier<int> {
   @override
   int build() => 0;
@@ -22,10 +19,9 @@ class AiConfigFocus extends Notifier<int> {
 final NotifierProvider<AiConfigFocus, int> aiConfigFocusProvider =
     NotifierProvider<AiConfigFocus, int>(AiConfigFocus.new);
 
-/// 未配置引导：底部提示一次 → 切到「我的」并定位 AI 配置区。
-/// 只做提示与跳转，不代替使用者填配置。
-void guideToAiConfig(BuildContext context, WidgetRef ref) {
-  ref.read(toastControllerProvider.notifier).show(SubmissionCopy.notConfigured);
+/// 跳「我的 · AI 配置」并定位配置区：演示标注条、错误卡的「去配置」都走这里。
+/// 只做跳转，不代替使用者填配置。
+void openAiConfig(BuildContext context, WidgetRef ref) {
   ref.read(aiConfigFocusProvider.notifier).request();
   context.go('/profile');
 }

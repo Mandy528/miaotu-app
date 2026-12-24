@@ -12,7 +12,6 @@ class AppTextField extends StatelessWidget {
     required this.hint,
     required this.controller,
     this.errorText,
-    this.obscureText = false,
     this.keyboardType,
     this.textInputAction,
     this.onChanged,
@@ -21,16 +20,19 @@ class AppTextField extends StatelessWidget {
     this.height,
     this.textAlignVertical,
     this.maxLength,
+    this.suffixIcon,
   });
 
   final String label;
   final String hint;
   final TextEditingController controller;
   final String? errorText;
-  final bool obscureText;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
+
+  /// 行内右侧图标：API Key 的「临时查看明文」眼睛（SPEC M11 2.7）。
+  final Widget? suffixIcon;
 
   /// 多行变体：不限行数时配合 [height] 固定高度（考试内容 96，SPEC M2 2.2 P-08）。
   final int? minLines;
@@ -48,7 +50,6 @@ class AppTextField extends StatelessWidget {
 
     final Widget field = TextField(
       controller: controller,
-      obscureText: obscureText,
       keyboardType: keyboardType,
       textInputAction: textInputAction,
       onChanged: onChanged,
@@ -65,6 +66,7 @@ class AppTextField extends StatelessWidget {
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: AppTextStyles.body.copyWith(color: AppColors.textTertiary),
+        suffixIcon: suffixIcon,
         filled: true,
         fillColor: AppColors.bg,
         isDense: true,

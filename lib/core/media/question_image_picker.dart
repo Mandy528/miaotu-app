@@ -27,12 +27,14 @@ class ImagePickerQuestionImagePicker implements QuestionImagePicker {
 
   @override
   Future<PickedQuestionImage?> pick(QuestionImageSource source) async {
+    // SPEC M11 2.4：上传前压到长边 1024、JPEG 质量 80，控制 base64 体积。
     final picker.XFile? file = await _picker.pickImage(
       source: source == QuestionImageSource.camera
           ? picker.ImageSource.camera
           : picker.ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 85,
+      maxWidth: 1024,
+      maxHeight: 1024,
+      imageQuality: 80,
     );
     if (file == null) {
       return null;

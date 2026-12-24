@@ -4,31 +4,41 @@ import 'package:flutter/foundation.dart';
 import 'package:miaotu/core/media/question_image_picker.dart';
 import 'package:miaotu/core/media/temp_image_store.dart';
 import 'package:miaotu/core/network/ai_client.dart';
+import 'package:miaotu/core/network/ai_failure.dart';
 import 'package:miaotu/core/network/ai_models.dart';
 import 'package:miaotu/core/network/ai_response_parser.dart';
 import 'package:miaotu/core/network/network_status.dart';
 import 'package:miaotu/core/notifications/reminder_platform.dart';
+import 'package:miaotu/core/storage/api_config.dart';
 import 'package:miaotu/core/storage/config_store.dart';
 import 'package:miaotu/core/storage/plan_adjust_store.dart';
 import 'package:miaotu/core/storage/reminder_store.dart';
 
 /// 记录写入情况的偏好存储替身：保存分流断言依赖这里的痕迹。
 class FakeConfigStore implements ConfigStore {
-  FakeConfigStore({String? baseUrl, String? model}) {
+  FakeConfigStore({String? baseUrl, String? qaModel, String? planModel}) {
     if (baseUrl != null) {
       values[SharedPreferencesConfigStore.baseUrlKey] = baseUrl;
     }
-    if (model != null) {
-      values[SharedPreferencesConfigStore.modelKey] = model;
+    if (qaModel != null) {
+      values[SharedPreferencesConfigStore.qaModelKey] = qaModel;
+    }
+    if (planModel != null) {
+      values[SharedPreferencesConfigStore.planModelKey] = planModel;
     }
   }
 
   /// 已配置状态：默认测试都从这里起步，未配置场景显式传空存储。
   factory FakeConfigStore.configured({
     String baseUrl = 'https://api.miaotu.test/v1',
-    String model = 'miaotu-test-model',
+    String qaModel = 'miaotu-test-qa-model',
+    String planModel = 'miaotu-test-plan-model',
   }) {
-    return FakeConfigStore(baseUrl: baseUrl, model: model);
+    return FakeConfigStore(
+      baseUrl: baseUrl,
+      qaModel: qaModel,
+      planModel: planModel,
+    );
   }
 
   final Map<String, String> values = <String, String>{};
@@ -39,8 +49,12 @@ class FakeConfigStore implements ConfigStore {
       values[SharedPreferencesConfigStore.baseUrlKey];
 
   @override
-  Future<String?> readModel() async =>
-      values[SharedPreferencesConfigStore.modelKey];
+  Future<String?> readQaModel() async =>
+      values[SharedPreferencesConfigStore.qaModelKey];
+
+  @override
+  Future<String?> readPlanModel() async =>
+      values[SharedPreferencesConfigStore.planModelKey];
 
   @override
   Future<void> writeBaseUrl(String baseUrl) async {
@@ -49,9 +63,15 @@ class FakeConfigStore implements ConfigStore {
   }
 
   @override
-  Future<void> writeModel(String model) async {
-    values[SharedPreferencesConfigStore.modelKey] = model;
-    writtenKeys.add(SharedPreferencesConfigStore.modelKey);
+  Future<void> writeQaModel(String model) async {
+    values[SharedPreferencesConfigStore.qaModelKey] = model;
+    writtenKeys.add(SharedPreferencesConfigStore.qaModelKey);
+  }
+
+  @override
+  Future<void> writePlanModel(String model) async {
+    values[SharedPreferencesConfigStore.planModelKey] = model;
+    writtenKeys.add(SharedPreferencesConfigStore.planModelKey);
   }
 }
 
@@ -150,6 +170,32 @@ class FakeQuestionImagePicker implements QuestionImagePicker {
     calls.add(source);
     final Uint8List? data = bytes;
     return data == null ? null : PickedQuestionImage(data);
+  }
+}
+
+/// 「测试连接」替身：按脚本依次返回结果，并记录测了哪些模型。
+class FakeAiConnectionTester implements AiConnectionTester {
+  FakeAiConnectionTester({this.results = const <AiProbeResult>[]});
+
+  /// 依次返回的结果；用完后重复最后一个。
+  final List<AiProbeResult> results;
+  final List<String> probedModels = <String>[];
+  final List<ApiConfig> probedConfigs = <ApiConfig>[];
+
+  @override
+  Future<AiProbeResult> probe({
+    required ApiConfig config,
+    required String model,
+  }) async {
+    probedModels.add(model);
+    probedConfigs.add(config);
+    if (results.isEmpty) {
+      return const AiProbeResult();
+    }
+    final int index = probedModels.length - 1 < results.length
+        ? probedModels.length - 1
+        : results.length - 1;
+    return results[index];
   }
 }
 

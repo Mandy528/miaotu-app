@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/app_dependencies.dart';
 import '../../../app/providers.dart';
 import '../../../core/network/ai_client.dart';
+import '../../../core/network/ai_failure.dart';
 import '../../../core/network/ai_models.dart';
 import '../../../core/notifications/reminder_platform.dart';
 import '../../../core/storage/plan_adjust_store.dart';
@@ -24,8 +25,8 @@ import '../domain/plan_models.dart';
 /// 预览，失败同页重试。
 enum PlanFlowStage { idle, generating, queued, preview, failed }
 
-/// 提交结果：未配置时页面只做引导，不发请求也不入队。
-enum PlanSubmitResult { started, queued, needsAiConfig }
+/// 提交结果：演示模式与联网时都直接生成，断网则入队。
+enum PlanSubmitResult { started, queued }
 
 /// 采纳结果：过期截止日期被拦截时不写库。
 enum AdoptResult { adopted, expired, failed }
@@ -49,6 +50,7 @@ class PlanState {
     this.draft,
     this.request,
     this.failureMessage,
+    this.failureKind,
     this.queuedSubmissionId,
     this.readyNotice = false,
     this.rescheduledToday = false,
@@ -63,6 +65,9 @@ class PlanState {
   final PlanDraftModel? draft;
   final PlanRequest? request;
   final String? failureMessage;
+
+  /// 归一后的失败类型：决定失败页是否给「去换模型」「去配置」（SPEC M11 2.6）。
+  final AiFailureKind? failureKind;
 
   /// 当前计划请求对应的队列记录：手动重试走队列，不重复入队。
   final int? queuedSubmissionId;
@@ -107,6 +112,8 @@ class PlanState {
     PlanRequest? request,
     bool clearRequest = false,
     String? failureMessage,
+    AiFailureKind? failureKind,
+    bool clearFailureKind = false,
     bool clearFailure = false,
     int? queuedSubmissionId,
     bool clearQueuedSubmission = false,
@@ -124,6 +131,9 @@ class PlanState {
       failureMessage: clearFailure
           ? null
           : (failureMessage ?? this.failureMessage),
+      failureKind: (clearFailure || clearFailureKind)
+          ? null
+          : (failureKind ?? this.failureKind),
       queuedSubmissionId: clearQueuedSubmission
           ? null
           : (queuedSubmissionId ?? this.queuedSubmissionId),
@@ -411,15 +421,12 @@ class PlanController extends Notifier<PlanState> {
     ref.read(toastControllerProvider.notifier).show(message);
   }
 
-  /// 需求输入提交后按统一判定分流：未配置交给页面引导，断网入队，其余直接生成。
+  /// 需求输入提交后按统一判定分流：断网入队，其余直接生成。
   Future<PlanSubmitResult> startGeneration(PlanRequest request) async {
     final SubmissionFailureKind? failure = SubmissionJudge.precheck(
-      configured: ref.read(aiConfigReadyProvider),
+      demoMode: ref.read(aiDemoModeProvider),
       online: ref.read(networkOnlineProvider),
     );
-    if (failure == SubmissionFailureKind.notConfigured) {
-      return PlanSubmitResult.needsAiConfig;
-    }
     if (failure == SubmissionFailureKind.offline) {
       final int id = await ref
           .read(submissionQueueControllerProvider.notifier)
@@ -491,18 +498,31 @@ class PlanController extends Notifier<PlanState> {
         draft: PlanDraftModel.fromAi(draft),
         clearFailure: true,
       );
+    } on AiRequestException catch (error) {
+      _failGeneration(
+        SubmissionCopy.aiFailureMessage(error.kind, SubmissionTarget.plan),
+        kind: error.kind,
+      );
     } catch (_) {
-      if (_disposed) {
-        return;
-      }
-      state = state.copyWith(
-        stage: PlanFlowStage.failed,
-        failureMessage: SubmissionCopy.failureMessage(
+      _failGeneration(
+        SubmissionCopy.failureMessage(
           SubmissionFailureKind.callFailed,
           SubmissionTarget.plan,
         ),
       );
     }
+  }
+
+  void _failGeneration(String message, {AiFailureKind? kind}) {
+    if (_disposed) {
+      return;
+    }
+    state = state.copyWith(
+      stage: PlanFlowStage.failed,
+      failureMessage: message,
+      failureKind: kind,
+      clearFailureKind: kind == null,
+    );
   }
 
   /// 队列里的计划完成：仍在流程内直接进预览，否则顶部留一次性「去查看」提示。

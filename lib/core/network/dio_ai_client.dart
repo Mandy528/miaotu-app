@@ -166,7 +166,11 @@ class DioAiClient implements AiClient, AiConnectionTester {
       );
       return const AiProbeResult();
     } on AiRequestException catch (error) {
-      return AiProbeResult(failure: error.kind, statusCode: error.statusCode);
+      // 200 响应的业务错误没有 HTTP 状态码，展示时用业务码（如 1002）代替。
+      return AiProbeResult(
+        failure: error.kind,
+        statusCode: error.statusCode ?? error.providerCode,
+      );
     }
   }
 
@@ -211,6 +215,7 @@ class DioAiClient implements AiClient, AiConnectionTester {
         return _extractContent(response.data);
       } on DioException catch (error) {
         final AiRequestException failure = _mapError(error);
+        _logFailure(failure, config: config, response: error.response);
         final bool retryable =
             failure.kind == AiFailureKind.rateLimited ||
             failure.kind == AiFailureKind.serverError;
@@ -218,8 +223,60 @@ class DioAiClient implements AiClient, AiConnectionTester {
           throw failure;
         }
         await Future<void>.delayed(retryDelays[attempt]);
+      } on AiRequestException catch (failure) {
+        // 2xx 但 body 是业务错误、或内容不合契约：同样留一条可定位的日志。
+        _logFailure(failure, config: config);
+        rethrow;
       }
     }
+  }
+
+  /// 失败诊断（P1-2）：只打印业务码与文案，绝不打印请求头、请求体或 API Key。
+  /// 响应体只在截断后打印，且先按 Key 脱敏，保证 AC-19 不被破坏。
+  static void _logFailure(
+    AiRequestException failure, {
+    required ApiConfig config,
+    Response<Object?>? response,
+  }) {
+    final String message = _redact(failure.detail ?? '', config.apiKey);
+    // 只有服务端错误与内容不合契约时才带响应体片段：
+    // 用来判断 5xx 是智谱返回还是被代理 / 运营商替换成了 HTML。
+    final bool withBody =
+        failure.kind == AiFailureKind.serverError ||
+        failure.kind == AiFailureKind.parseFailure;
+    final String snippet = withBody
+        ? _redact(_responseSnippet(response?.data), config.apiKey)
+        : '';
+    debugPrint(
+      '[AI] 失败 kind=${failure.kind.name} status=${failure.statusCode ?? '-'} '
+      'code=${failure.providerCode ?? '-'} message=$message'
+      '${snippet.isEmpty ? '' : ' body=$snippet'}',
+    );
+  }
+
+  /// 非 JSON 响应（如被代理或运营商替换的 HTML）也要能看出来，因此保留截断片段。
+  static String _responseSnippet(Object? data) {
+    if (data == null) {
+      return '';
+    }
+    final String text = data is String
+        ? data
+        : (data is Map<Object?, Object?> || data is List<Object?>)
+        ? jsonEncode(data)
+        : data.toString();
+    final String flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (flat.isEmpty) {
+      return '';
+    }
+    return flat.length <= 200 ? flat : '${flat.substring(0, 200)}…';
+  }
+
+  static String _redact(String text, String apiKey) {
+    final String key = apiKey.trim();
+    if (text.isEmpty || key.length < 6) {
+      return text;
+    }
+    return text.replaceAll(key, '***');
   }
 
   /// 服务地址允许带或不带结尾斜杠，接口固定拼接 `/chat/completions`。
@@ -292,9 +349,9 @@ class DioAiClient implements AiClient, AiConnectionTester {
     }
     final Object? error = decoded['error'];
     if (error is Map<String, Object?>) {
-      throw _mapProviderCode(
-        _asInt(error['code']) ?? _asInt(decoded['code']),
-        statusCode: _asInt(decoded['status']) ?? 0,
+      throw _mapProviderError(
+        code: _asInt(error['code']) ?? _asInt(decoded['code']),
+        status: _asInt(decoded['status']) ?? 0,
         detail: error['message'] is String ? error['message'] as String : null,
       );
     }
@@ -342,7 +399,18 @@ class DioAiClient implements AiClient, AiConnectionTester {
         );
       case DioExceptionType.badCertificate:
       case DioExceptionType.cancel:
+        return const AiRequestException(AiFailureKind.offline);
       case DioExceptionType.unknown:
+        // 响应已到达（有状态码）时不按断网处理：网关返回 HTML 的 5xx 也在这里。
+        final Response<Object?>? response = error.response;
+        final int? status = response?.statusCode;
+        if (status != null && status >= 400) {
+          return _mapStatus(
+            status,
+            providerCode: _providerCode(response?.data),
+            detail: _providerMessage(response?.data),
+          );
+        }
         return const AiRequestException(AiFailureKind.offline);
     }
   }
@@ -359,19 +427,28 @@ class DioAiClient implements AiClient, AiConnectionTester {
         providerCode: providerCode,
       );
     }
-    if (status == 404 || providerCode == 1211) {
-      return AiRequestException(
-        AiFailureKind.modelNotFound,
-        statusCode: status,
-        providerCode: providerCode,
-      );
-    }
     if (status == 429) {
       return AiRequestException(
         AiFailureKind.rateLimited,
         statusCode: status,
         providerCode: providerCode,
         detail: detail,
+      );
+    }
+    // 智谱也会用 400 等状态携带鉴权 / 模型业务码，业务码优先于状态码判断。
+    final AiRequestException? byCode = _byProviderCode(
+      providerCode,
+      statusCode: status,
+      detail: detail,
+    );
+    if (byCode != null) {
+      return byCode;
+    }
+    if (status == 404) {
+      return AiRequestException(
+        AiFailureKind.modelNotFound,
+        statusCode: status,
+        providerCode: providerCode,
       );
     }
     return AiRequestException(
@@ -382,14 +459,69 @@ class DioAiClient implements AiClient, AiConnectionTester {
     );
   }
 
-  /// provider 在自己的业务码里表达「模型不存在」时也归一到同一类。
-  static AiRequestException _mapProviderCode(
+  /// 智谱业务码（P1-2 实测：`{"error":{"code":"401","message":"令牌已过期或验证不正确"}}`）：
+  /// 1000–1004 鉴权类、1211 模型不存在、1302–1305 限流。
+  static AiRequestException? _byProviderCode(
     int? code, {
-    required int statusCode,
+    required int? statusCode,
     String? detail,
   }) {
-    final int status = statusCode == 0 ? 500 : statusCode;
-    return _mapStatus(status, providerCode: code, detail: detail);
+    if (code == null) {
+      return null;
+    }
+    if (code == 1211) {
+      return AiRequestException(
+        AiFailureKind.modelNotFound,
+        statusCode: statusCode,
+        providerCode: code,
+        detail: detail,
+      );
+    }
+    if (code == 1302 || code == 1303 || code == 1304 || code == 1305) {
+      return AiRequestException(
+        AiFailureKind.rateLimited,
+        statusCode: statusCode,
+        providerCode: code,
+        detail: detail,
+      );
+    }
+    // 智谱实测：鉴权失败返回 `{"error":{"code":"401","message":"令牌已过期或验证不正确"}}`，
+    // 200 响应里也会带 1000–1004。
+    if (code == 401 ||
+        code == 403 ||
+        (code >= 1000 && code <= 1004)) {
+      return AiRequestException(
+        AiFailureKind.invalidKey,
+        statusCode: statusCode,
+        providerCode: code,
+        detail: detail,
+      );
+    }
+    return null;
+  }
+
+  /// 2xx 响应里带 `error` 的业务错误：按业务码归类，
+  /// 不再统一伪装成 500「服务不可达」（P1-2 根因）。
+  static AiRequestException _mapProviderError({
+    int? code,
+    required int status,
+    String? detail,
+  }) {
+    final int? statusCode = status == 0 ? null : status;
+    final AiRequestException? byCode = _byProviderCode(
+      code,
+      statusCode: statusCode,
+      detail: detail,
+    );
+    if (byCode != null) {
+      return byCode;
+    }
+    return AiRequestException(
+      AiFailureKind.serverError,
+      statusCode: statusCode,
+      providerCode: code,
+      detail: detail,
+    );
   }
 
   static Object? _decode(Object? data) {

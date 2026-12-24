@@ -1,9 +1,8 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:miaotu/app/app_dependencies.dart';
 import 'package:miaotu/core/db/database_schema.dart';
 import 'package:miaotu/core/network/ai_client.dart';
@@ -51,7 +50,7 @@ DioAiClient _client(
     Duration.zero,
   ],
 }) {
-  final Dio dio = Dio();
+  final Dio dio = Dio(BaseOptions(responseType: ResponseType.plain));
   dio.httpClientAdapter = adapter;
   return DioAiClient(
     configReader: () async => config,
@@ -445,6 +444,158 @@ void main() {
     });
   });
 
+  group('P1-2 provider 业务错误归类与诊断日志', () {
+    /// 捕获 debugPrint，断言日志内容（日志必须不含完整 Key，AC-19）。
+    List<String> captureLogs() {
+      final List<String> logs = <String>[];
+      final DebugPrintCallback original = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) {
+          logs.add(message);
+        }
+      };
+      addTearDown(() {
+        debugPrint = original;
+      });
+      return logs;
+    }
+
+    test('200 + error code=401（智谱真实结构）归一为 Key 无效', () async {
+      final List<String> logs = captureLogs();
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (RequestOptions options) => jsonBody(<String, Object?>{
+          'error': <String, Object?>{
+            'code': '401',
+            'message': '令牌已过期或验证不正确',
+          },
+        }),
+      );
+
+      await expectLater(
+        _client(adapter).answerQuestion(const QaRequestInput(text: '问题')),
+        throwsA(
+          isA<AiRequestException>()
+              .having(
+                (AiRequestException error) => error.kind,
+                'kind',
+                AiFailureKind.invalidKey,
+              )
+              .having(
+                (AiRequestException error) => error.statusCode,
+                'statusCode',
+                isNull,
+              )
+              .having(
+                (AiRequestException error) => error.providerCode,
+                'providerCode',
+                401,
+              ),
+        ),
+      );
+      expect(
+        logs.any(
+          (String line) =>
+              line.contains('code=401') && line.contains('令牌已过期或验证不正确'),
+        ),
+        isTrue,
+      );
+      expect(logs.any((String line) => line.contains(_config.apiKey)), isFalse);
+    });
+
+    test('200 + error code=1002：仍是 Key 无效，probe 用业务码展示', () async {
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (RequestOptions options) => jsonBody(<String, Object?>{
+          'error': <String, Object?>{
+            'code': '1002',
+            'message': '令牌已过期或验证不正确',
+          },
+        }),
+      );
+      final DioAiClient client = _client(adapter);
+
+      final AiProbeResult result = await client.probe(
+        config: _config,
+        model: 'glm-4.5-flash',
+      );
+
+      expect(result.failure, AiFailureKind.invalidKey);
+      expect(result.statusCode, 1002);
+    });
+
+    test('200 + error code=1211 归一为模型名不存在', () async {
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (RequestOptions options) => jsonBody(<String, Object?>{
+          'error': <String, Object?>{'code': '1211', 'message': '模型不存在'},
+        }),
+      );
+
+      await expectLater(
+        _client(adapter).generatePlan(examContent: '考研', ddl: '2099-01-01'),
+        throwsA(
+          isA<AiRequestException>().having(
+            (AiRequestException error) => error.kind,
+            'kind',
+            AiFailureKind.modelNotFound,
+          ),
+        ),
+      );
+    });
+
+    test('500 且响应不是 JSON：归类服务端错误，日志带截断片段且不含 Key', () async {
+      final List<String> logs = captureLogs();
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (RequestOptions options) => ResponseBody.fromString(
+          '<html><body>502 Bad Gateway</body></html>',
+          500,
+          headers: <String, List<String>>{
+            Headers.contentTypeHeader: <String>['text/html'],
+          },
+        ),
+      );
+
+      await expectLater(
+        _client(adapter).answerQuestion(const QaRequestInput(text: '问题')),
+        throwsA(
+          isA<AiRequestException>().having(
+            (AiRequestException error) => error.kind,
+            'kind',
+            AiFailureKind.serverError,
+          ),
+        ),
+      );
+
+      expect(
+        logs.any(
+          (String line) =>
+              line.contains('kind=serverError') &&
+              line.contains('status=500') &&
+              line.contains('Bad Gateway'),
+        ),
+        isTrue,
+      );
+      expect(logs.any((String line) => line.contains(_config.apiKey)), isFalse);
+    });
+
+    test('响应体回显 Key 时日志会脱敏', () async {
+      final List<String> logs = captureLogs();
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (RequestOptions options) => jsonBody(<String, Object?>{
+          'error': <String, Object?>{
+            'code': '1214',
+            'message': 'bad request, key=${_config.apiKey}',
+          },
+        }),
+      );
+
+      await expectLater(
+        _client(adapter).answerQuestion(const QaRequestInput(text: '问题')),
+        throwsA(isA<AiRequestException>()),
+      );
+      expect(logs, isNotEmpty);
+      expect(logs.any((String line) => line.contains(_config.apiKey)), isFalse);
+    });
+  });
+
   group('AiClientRouter 二选一装配', () {
     test('AC-05 演示样本按提问次数轮换三份，循环回第一份', () async {
       final MockAiClient client = MockAiClient(latency: Duration.zero);
@@ -471,7 +622,7 @@ void main() {
       final FakeHttpAdapter adapter = FakeHttpAdapter(
         (RequestOptions options) => completionBody(_qaJson),
       );
-      final Dio dio = Dio();
+      final Dio dio = Dio(BaseOptions(responseType: ResponseType.plain));
       dio.httpClientAdapter = adapter;
       ApiConfig current = const ApiConfig.empty().copyWith(
         baseUrl: _config.baseUrl,
@@ -613,7 +764,7 @@ void main() {
       final FakeHttpAdapter adapter = FakeHttpAdapter(
         (RequestOptions options) => completionBody(_qaJson),
       );
-      final Dio dio = Dio();
+      final Dio dio = Dio(BaseOptions(responseType: ResponseType.plain));
       dio.httpClientAdapter = adapter;
       final FakeConfigStore configStore = FakeConfigStore();
       final FakeSecureKeyStore secureKeyStore = FakeSecureKeyStore();
@@ -683,7 +834,7 @@ void main() {
       final FakeHttpAdapter adapter = FakeHttpAdapter(
         (RequestOptions options) => errorBody(404, code: 1211),
       );
-      final Dio dio = Dio();
+      final Dio dio = Dio(BaseOptions(responseType: ResponseType.plain));
       dio.httpClientAdapter = adapter;
       final FakeConfigStore configStore = FakeConfigStore.configured();
       final FakeSecureKeyStore secureKeyStore = FakeSecureKeyStore.configured();
@@ -720,7 +871,7 @@ void main() {
       final FakeHttpAdapter adapter = FakeHttpAdapter(
         (RequestOptions options) => errorBody(401, code: 1000),
       );
-      final Dio dio = Dio();
+      final Dio dio = Dio(BaseOptions(responseType: ResponseType.plain));
       dio.httpClientAdapter = adapter;
       final FakeConfigStore configStore = FakeConfigStore.configured();
       final FakeSecureKeyStore secureKeyStore = FakeSecureKeyStore.configured();

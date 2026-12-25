@@ -3,12 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../app/app_dependencies.dart';
+import '../../../app/providers.dart';
 import '../../../core/network/ai_failure.dart';
 import '../../../core/storage/api_config.dart';
+import '../../../core/storage/config_store.dart';
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_ip_image.dart';
 import '../../../core/ui/app_motion.dart';
 import '../../../core/ui/app_primary_button.dart';
+import '../../../core/ui/app_text_button.dart';
 import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
@@ -81,9 +85,23 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final bool saved = await ref
         .read(aiConfigControllerProvider.notifier)
         .save();
-    if (saved && mounted) {
-      ref.read(toastControllerProvider.notifier).show('配置已保存');
+    if (!saved || !mounted) {
+      return;
     }
+    // 保存后把表单同步为规范化结果：看到的、存下的、实际发出的必须是同一份（1.7.0+18）。
+    final ApiConfig config = ref.read(aiConfigControllerProvider).savedConfig;
+    for (final MapEntry<TextEditingController, String> entry
+        in <TextEditingController, String>{
+          _baseUrlController: config.baseUrl,
+          _qaModelController: config.qaModel,
+          _planModelController: config.planModel,
+          _apiKeyController: config.apiKey,
+        }.entries) {
+      if (entry.key.text != entry.value) {
+        entry.key.text = entry.value;
+      }
+    }
+    ref.read(toastControllerProvider.notifier).show('配置已保存');
   }
 
   /// 任一格改动都清掉上一次的测试结果，避免显示过期结论（SPEC M11 2.7）。
@@ -92,12 +110,30 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     ref.read(aiConnectionTestProvider.notifier).clear();
   }
 
+  /// 恢复默认服务地址：只填回表单，仍需点保存才生效。
+  void _resetBaseUrl() {
+    _baseUrlController.text = ApiConfig.defaultBaseUrl;
+    ref.read(aiConfigControllerProvider.notifier).restoreDefaultBaseUrl();
+    ref.read(aiConnectionTestProvider.notifier).clear();
+  }
+
+  /// 测试连接与答疑 / 计划 / 方向走同一条读取路径：直接读存储里的当前配置，
+  /// 不用表单值、也不用启动时的旧值（1.7.0+18 第 2 条）。
   Future<void> _testConnection() async {
-    final ApiConfig config = ref
-        .read(aiConfigControllerProvider)
-        .config
-        .trimmed();
-    await ref.read(aiConnectionTestProvider.notifier).run(config);
+    final AiConfigState state = ref.read(aiConfigControllerProvider);
+    if (state.hasUnsavedChanges) {
+      ref.read(toastControllerProvider.notifier).show('请先保存配置');
+      return;
+    }
+    final AppDependencies dependencies = ref.read(appDependenciesProvider);
+    final ApiConfig saved = await readApiConfig(
+      dependencies.configStore,
+      dependencies.secureKeyStore,
+    );
+    if (!mounted) {
+      return;
+    }
+    await ref.read(aiConnectionTestProvider.notifier).run(saved);
   }
 
   @override
@@ -114,6 +150,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       ),
     );
     final AiConnectionTestState testState = ref.watch(aiConnectionTestProvider);
+    final ApiConfig savedConfig = ref.watch(
+      aiConfigControllerProvider.select(
+        (AiConfigState state) => state.savedConfig,
+      ),
+    );
 
     return SafeArea(
       bottom: false,
@@ -161,6 +202,23 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           errorText: errors[AiConfigField.baseUrl],
                           onChanged: (String value) =>
                               _edit(AiConfigField.baseUrl, value),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                '实际请求地址：${savedConfig.requestEndpoint.isEmpty ? '—' : savedConfig.requestEndpoint}',
+                                key: const ValueKey<String>('actual-endpoint'),
+                                style: AppTextStyles.auxiliaryTertiary,
+                              ),
+                            ),
+                            AppTextButton(
+                              label: '恢复默认地址',
+                              fontSize: 13,
+                              onPressed: _resetBaseUrl,
+                            ),
+                          ],
                         ),
                         const SizedBox(height: AppSpacing.fieldGap),
                         AppTextField(

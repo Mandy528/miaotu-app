@@ -492,14 +492,18 @@ void main() {
               ),
         ),
       );
-      expect(
-        logs.any(
-          (String line) =>
-              line.contains('code=401') && line.contains('令牌已过期或验证不正确'),
-        ),
-        isTrue,
+      final String line = logs.firstWhere(
+        (String entry) => entry.contains('code=401'),
       );
-      expect(logs.any((String line) => line.contains(_config.apiKey)), isFalse);
+      expect(line, contains('令牌已过期或验证不正确'));
+      // 1.7.0+18：日志必须能核对最终 URL、模型名与 Key 后四位。
+      expect(
+        line,
+        contains('url=https://open.bigmodel.cn/api/paas/v4/chat/completions'),
+      );
+      expect(line, contains('model=glm-4.6v-flashx'));
+      expect(line, contains('keyTail=****9f1c'));
+      expect(logs.any((String entry) => entry.contains(_config.apiKey)), isFalse);
     });
 
     test('200 + error code=1002：仍是 Key 无效，probe 用业务码展示', () async {
@@ -593,6 +597,81 @@ void main() {
       );
       expect(logs, isNotEmpty);
       expect(logs.any((String line) => line.contains(_config.apiKey)), isFalse);
+    });
+  });
+
+  group('1.7.0+18 地址规范化与实际请求地址', () {
+    test('去首尾与中间空白、零宽字符', () {
+      expect(
+        ApiConfig.normalizeEndpoint(' https://a.b/c\u200B '),
+        'https://a.b/c',
+      );
+      expect(ApiConfig.normalizeEndpoint('https://a.b/c d'), 'https://a.b/cd');
+      expect(
+        ApiConfig.normalizeEndpoint('\uFEFFhttps://a.b/c\n'),
+        'https://a.b/c',
+      );
+    });
+
+    test('只接受 https 且不含空白', () {
+      expect(
+        ApiConfig.isValidBaseUrl('https://open.bigmodel.cn/api/paas/v4'),
+        isTrue,
+      );
+      expect(
+        ApiConfig.isValidBaseUrl('http://open.bigmodel.cn/api/paas/v4'),
+        isFalse,
+      );
+      expect(
+        ApiConfig.isValidBaseUrl('https://open.bigmodel.cn/api paas'),
+        isFalse,
+      );
+      expect(ApiConfig.isValidBaseUrl(''), isFalse);
+    });
+
+    test('实际请求地址只保留 host + path，且不重复拼接', () {
+      const ApiConfig withSlash = ApiConfig(
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4/',
+        qaModel: 'a',
+        planModel: 'b',
+        apiKey: '',
+      );
+      expect(
+        withSlash.requestEndpoint,
+        'open.bigmodel.cn/api/paas/v4/chat/completions',
+      );
+
+      const ApiConfig fullEndpoint = ApiConfig(
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+        qaModel: 'a',
+        planModel: 'b',
+        apiKey: '',
+      );
+      expect(
+        fullEndpoint.requestEndpoint,
+        'open.bigmodel.cn/api/paas/v4/chat/completions',
+      );
+
+      expect(const ApiConfig.empty().requestEndpoint, '');
+    });
+
+    test('地址已含 /chat/completions 时请求不再重复拼接', () async {
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (RequestOptions options) => completionBody(_qaJson),
+      );
+      final DioAiClient client = _client(
+        adapter,
+        config: _config.copyWith(
+          baseUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+        ),
+      );
+
+      await client.answerQuestion(const QaRequestInput(text: '问题'));
+
+      expect(
+        adapter.requests.single.uri.toString(),
+        'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+      );
     });
   });
 

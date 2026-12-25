@@ -33,10 +33,18 @@ final class AiConfigSaved extends AiConfigSaveState {
 
 @immutable
 class AiConfigState {
-  const AiConfigState({required this.config, required this.saveState});
+  const AiConfigState({
+    required this.config,
+    required this.saveState,
+    required this.savedConfig,
+  });
 
   final ApiConfig config;
   final AiConfigSaveState saveState;
+
+  /// 当前已保存的配置：测试连接与「实际请求地址」都以它为准，
+  /// 保证和答疑 / 计划 / 方向读到的存储值完全一致（1.7.0+18 第 2 条）。
+  final ApiConfig savedConfig;
 
   Map<AiConfigField, String> get fieldErrors {
     final AiConfigSaveState current = saveState;
@@ -44,6 +52,17 @@ class AiConfigState {
         ? current.fieldErrors
         : const <AiConfigField, String>{};
   }
+
+  /// 表单值规范化后的结果：保存与测试都走它，避免空白与零宽字符造成差异。
+  ApiConfig get normalizedDraft => config.copyWith(
+    baseUrl: ApiConfig.normalizeEndpoint(config.baseUrl),
+    qaModel: config.qaModel.trim(),
+    planModel: config.planModel.trim(),
+    apiKey: config.apiKey.trim(),
+  );
+
+  /// 表单与已保存配置是否不一致：不一致时不允许测试连接。
+  bool get hasUnsavedChanges => normalizedDraft != savedConfig;
 }
 
 class AiConfigController extends Notifier<AiConfigState> {
@@ -52,6 +71,7 @@ class AiConfigController extends Notifier<AiConfigState> {
     final AppDependencies dependencies = ref.watch(appDependenciesProvider);
     return AiConfigState(
       config: dependencies.initialConfig,
+      savedConfig: dependencies.initialConfig,
       saveState: const AiConfigDraft(),
     );
   }
@@ -63,34 +83,49 @@ class AiConfigController extends Notifier<AiConfigState> {
     }
     state = AiConfigState(
       config: _withValue(config, field, value),
+      savedConfig: state.savedConfig,
       saveState: const AiConfigDraft(),
     );
   }
 
+  /// 「恢复默认地址」：只改表单，点保存后才写入存储。
+  void restoreDefaultBaseUrl() {
+    edit(AiConfigField.baseUrl, ApiConfig.defaultBaseUrl);
+  }
+
   /// 返回是否保存成功；失败时状态为 [AiConfigInvalid]，不写入任何存储。
+  /// 地址保存前先规范化为去空白、去零宽字符的形式，并校验 `^https://[^\s]+$`。
   /// API Key 允许为空：清空即回到演示模式（SPEC M11 2.3）。
   Future<bool> save() async {
-    final ApiConfig trimmed = state.config.trimmed();
+    final ApiConfig draft = state.normalizedDraft;
     final Map<AiConfigField, String> errors = <AiConfigField, String>{
-      if (trimmed.baseUrl.isEmpty) AiConfigField.baseUrl: '请输入服务地址',
-      if (trimmed.qaModel.isEmpty) AiConfigField.qaModel: '请输入答疑模型',
-      if (trimmed.planModel.isEmpty) AiConfigField.planModel: '请输入计划模型',
+      if (draft.baseUrl.isEmpty)
+        AiConfigField.baseUrl: '请输入服务地址'
+      else if (!ApiConfig.isValidBaseUrl(draft.baseUrl))
+        AiConfigField.baseUrl: '服务地址格式不正确',
+      if (draft.qaModel.isEmpty) AiConfigField.qaModel: '请输入答疑模型',
+      if (draft.planModel.isEmpty) AiConfigField.planModel: '请输入计划模型',
     };
     if (errors.isNotEmpty) {
       state = AiConfigState(
-        config: trimmed,
+        config: draft,
+        savedConfig: state.savedConfig,
         saveState: AiConfigInvalid(errors),
       );
       return false;
     }
 
     final AppDependencies dependencies = ref.read(appDependenciesProvider);
-    await dependencies.configStore.writeBaseUrl(trimmed.baseUrl);
-    await dependencies.configStore.writeQaModel(trimmed.qaModel);
-    await dependencies.configStore.writePlanModel(trimmed.planModel);
-    await dependencies.secureKeyStore.writeApiKey(trimmed.apiKey);
+    await dependencies.configStore.writeBaseUrl(draft.baseUrl);
+    await dependencies.configStore.writeQaModel(draft.qaModel);
+    await dependencies.configStore.writePlanModel(draft.planModel);
+    await dependencies.secureKeyStore.writeApiKey(draft.apiKey);
 
-    state = AiConfigState(config: trimmed, saveState: const AiConfigSaved());
+    state = AiConfigState(
+      config: draft,
+      savedConfig: draft,
+      saveState: const AiConfigSaved(),
+    );
     return true;
   }
 

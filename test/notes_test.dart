@@ -45,8 +45,7 @@ Future<int> insertNote(
 /// 打开「我的」→「复习笔记」（AC-01 的唯一入口）。
 Future<void> openNotesPage(WidgetTester tester) async {
   await tapTab(tester, '我的');
-  await tester.tap(find.byKey(const ValueKey<String>('profile-notes')));
-  await tester.pumpAndSettle();
+  await tapProfileNotes(tester);
 }
 
 Future<void> tapNavBack(WidgetTester tester) async {
@@ -84,8 +83,7 @@ void main() {
       expect(find.text('复习笔记'), findsOneWidget);
       expect(find.text('0 条'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey<String>('profile-notes')));
-      await tester.pumpAndSettle();
+      await tapProfileNotes(tester);
 
       expect(find.text('还没有笔记'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('note-import')), findsOneWidget);
@@ -376,8 +374,7 @@ void main() {
       await pumpApp(tester, database: openFileDatabase());
       await tapTab(tester, '我的');
       expect(find.text('1 条'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey<String>('profile-notes')));
-      await tester.pumpAndSettle();
+      await tapProfileNotes(tester);
       expect(find.text(_noteTitle), findsOneWidget);
     });
 

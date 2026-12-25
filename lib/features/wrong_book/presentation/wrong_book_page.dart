@@ -14,7 +14,6 @@ import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
-import '../../profile/application/ai_config_focus.dart';
 import '../../qa/application/qa_controller.dart';
 import '../../qa/presentation/widgets/category_sheet.dart';
 import '../application/wrong_book_controller.dart';
@@ -98,7 +97,7 @@ class _WrongBookPageState extends ConsumerState<WrongBookPage> {
     }
     // 答疑页的图标位置不同，这里先切过去再发问，回答卡上可录入错题库。
     context.go('/qa');
-    final QaSendResult result = await ref
+    await ref
         .read(qaControllerProvider.notifier)
         .sendImage(
           bytes: picked.bytes,
@@ -106,12 +105,6 @@ class _WrongBookPageState extends ConsumerState<WrongBookPage> {
               ? WrongQuestionSource.photo
               : WrongQuestionSource.album,
         );
-    if (!mounted) {
-      return;
-    }
-    if (result == QaSendResult.needsAiConfig) {
-      guideToAiConfig(context, ref);
-    }
   }
 
   Future<void> _intakeText() async {
@@ -127,15 +120,7 @@ class _WrongBookPageState extends ConsumerState<WrongBookPage> {
       return;
     }
     context.go('/qa');
-    final QaSendResult result = await ref
-        .read(qaControllerProvider.notifier)
-        .sendText(text);
-    if (!mounted) {
-      return;
-    }
-    if (result == QaSendResult.needsAiConfig) {
-      guideToAiConfig(context, ref);
-    }
+    await ref.read(qaControllerProvider.notifier).sendText(text);
   }
 
   @override

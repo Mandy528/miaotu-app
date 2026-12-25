@@ -29,8 +29,31 @@ Color tabIconColor(WidgetTester tester, String label) {
   return icon.color!;
 }
 
-/// 定位「我的」页三个输入框（Base URL / 模型 / API Key）。
+/// 定位「我的」页四个输入框（服务地址 / 答疑模型 / 计划模型 / API Key）。
 Finder profileField(int index) => find.byType(TextField).at(index);
+
+/// 输入框当前实际渲染出来的文字：API Key 之类掩码字段要用它断言，
+/// [TextEditingController.text] 里始终是明文（SPEC M11 2.7）。
+String renderedFieldText(WidgetTester tester, Finder field) {
+  final EditableText editable = tester.widget<EditableText>(
+    find.descendant(of: field, matching: find.byType(EditableText)),
+  );
+  final TextSpan span = editable.controller.buildTextSpan(
+    context: tester.element(field),
+    style: editable.style,
+    withComposing: false,
+  );
+  return span.text ?? '';
+}
+
+/// 「我的」页 →「复习笔记」：AI 配置卡片变长后该行常不在首屏，先滚到可见再点。
+Future<void> tapProfileNotes(WidgetTester tester) async {
+  final Finder notes = find.byKey(const ValueKey<String>('profile-notes'));
+  await tester.ensureVisible(notes);
+  await tester.pumpAndSettle();
+  await tester.tap(notes);
+  await tester.pumpAndSettle();
+}
 
 /// P-08 考试内容输入框：页面另有「补充说明」，按 key 定位（SPEC M9 2.3）。
 Finder planExamField() => find.descendant(

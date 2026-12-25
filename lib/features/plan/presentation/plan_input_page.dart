@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/ui/app_date_range_picker_sheet.dart';
+import '../../../core/ui/app_demo_banner.dart';
 import '../../../core/ui/app_primary_button.dart';
 import '../../../core/ui/app_text_field.dart';
 import '../../../core/ui/app_top_nav.dart';
 import '../../../core/ui/design_tokens.dart';
 import '../../../core/utils/date_format.dart';
+import '../../profile/application/ai_config_controller.dart';
 import '../../profile/application/ai_config_focus.dart';
 import '../application/plan_controller.dart';
 
@@ -91,12 +93,9 @@ class _PlanInputPageState extends ConsumerState<PlanInputPage> {
     if (!mounted) {
       return;
     }
-    if (result == PlanSubmitResult.needsAiConfig) {
-      // 未配置：提示后跳「我的」，已填内容原样保留（SPEC M4 2.1）。
-      guideToAiConfig(context, ref);
-      return;
+    if (result == PlanSubmitResult.started || result == PlanSubmitResult.queued) {
+      context.push('/plan/generating');
     }
-    context.push('/plan/generating');
   }
 
   @override
@@ -104,6 +103,8 @@ class _PlanInputPageState extends ConsumerState<PlanInputPage> {
     final bool hasPlan = ref.watch(
       planControllerProvider.select((PlanState state) => state.hasPlan),
     );
+    // 未配置 Key 时固定置顶标注条，生成走演示样本（SPEC M11 2.3）。
+    final bool demoMode = ref.watch(aiDemoModeProvider);
 
     return SafeArea(
       bottom: false,
@@ -114,6 +115,8 @@ class _PlanInputPageState extends ConsumerState<PlanInputPage> {
             onBack: () =>
                 context.canPop() ? context.pop() : context.go('/plan'),
           ),
+          if (demoMode)
+            AppDemoBanner(onConfigure: () => openAiConfig(context, ref)),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(

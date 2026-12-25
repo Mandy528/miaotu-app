@@ -99,11 +99,41 @@ class MockAiResponses {
 
   /// 默认计划样本按当前本地日期生成：真机生成→采纳后首页立刻有今日任务，
   /// 避免固定日期过期导致 AC-10～AC-12 无法演示（P2-2）。
-  static String buildDefaultPlanJson({DateTime? today}) {
+  /// [variant] 用于演示模式的样本轮换（SPEC M11 2.3）。
+  static String buildDefaultPlanJson({DateTime? today, int variant = 0}) {
     final DateTime base = today ?? DateTime.now();
     final String day0 = AppDate.iso(base);
     final String day1 = AppDate.iso(base.add(const Duration(days: 1)));
-    return '''
+    return switch (variant % 3) {
+      1 => '''
+{
+  "phases": [
+    {
+      "name": "专项突破",
+      "tasks": [
+        {"date": "$day0", "title": "长难句拆解 10 句"},
+        {"date": "$day0", "title": "完形真题 1 篇"},
+        {"date": "$day1", "title": "写作模板整理 1 篇"}
+      ]
+    }
+  ]
+}
+''',
+      2 => '''
+{
+  "phases": [
+    {
+      "name": "冲刺模考",
+      "tasks": [
+        {"date": "$day0", "title": "整套真题限时 1 套"},
+        {"date": "$day1", "title": "错题复盘 20 分钟"},
+        {"date": "$day1", "title": "高频词再过一遍"}
+      ]
+    }
+  ]
+}
+''',
+      _ => '''
 {
   "phases": [
     {
@@ -116,8 +146,43 @@ class MockAiResponses {
     }
   ]
 }
-''';
+''',
+    };
   }
+
+  /// 演示模式的三份答疑样本：按会话内提问次数轮换（SPEC M11 2.3）。
+  static const List<String> defaultQaSamples = <String>[
+    '''
+{
+  "questionText": "示例题目：解方程 x² - 4 = 0",
+  "answer": "示例解答：先把方程化为一般形式，再判断能否因式分解。",
+  "knowledgePoints": ["一元二次方程的一般形式"],
+  "similarExamples": ["解方程 x² - 4 = 0"],
+  "pitfalls": ["开方时漏掉负根"],
+  "shouldSave": true
+}
+''',
+    '''
+{
+  "questionText": "示例题目：求函数 f(x)=x²-4x+3 的最小值",
+  "answer": "示例解答：配方得 f(x)=(x-2)²-1，顶点处取最小值 -1。",
+  "knowledgePoints": ["二次函数配方", "顶点与最值"],
+  "similarExamples": ["求 f(x)=x²-2x 的最小值"],
+  "pitfalls": ["忘记写出最小值对应的 x"],
+  "shouldSave": true
+}
+''',
+    '''
+{
+  "questionText": "示例题目：求 lim(x→2) (x²-4)/(x-2)",
+  "answer": "示例解答：先因式分解约去 x-2，再代入 x=2，结果为 4。",
+  "knowledgePoints": ["0/0 型极限", "因式分解约分"],
+  "similarExamples": ["求 lim(x→3) (x²-9)/(x-3)"],
+  "pitfalls": ["直接代入分母为 0"],
+  "shouldSave": true
+}
+''',
+  ];
 
   final String qa;
   final String plan;
@@ -126,8 +191,9 @@ class MockAiResponses {
 }
 
 /// 开发期 Mock AI：返回合法结构化 JSON 并走真实解析链路。
+/// 演示模式下按会话内提问 / 生成次数轮换三份样本，避免「每次都一样」（SPEC M11 2.3）。
 class MockAiClient implements AiClient {
-  const MockAiClient({
+  MockAiClient({
     this.responses,
     this.latency = const Duration(milliseconds: 300),
   });
@@ -140,6 +206,9 @@ class MockAiClient implements AiClient {
   /// 模拟一次网络往返，让「正在解答」与 P-09 生成中在真机上可见。
   final Duration latency;
 
+  int _qaTurns = 0;
+  int _planTurns = 0;
+
   @override
   Future<QaAnswer> answerQuestion(QaRequestInput input) async {
     if (input.isEmpty) {
@@ -148,9 +217,19 @@ class MockAiClient implements AiClient {
     if (latency > Duration.zero) {
       await Future<void>.delayed(latency);
     }
-    final String raw = input.text.trim().isNotEmpty || !input.hasImage
-        ? _resolvedResponses.qa
-        : MockAiResponses.defaultPhotoQaJson;
+    final int turn = _qaTurns++;
+    final MockAiResponses? fixed = responses;
+    final String raw;
+    if (fixed != null) {
+      raw = input.text.trim().isNotEmpty || !input.hasImage
+          ? fixed.qa
+          : MockAiResponses.defaultPhotoQaJson;
+    } else if (input.hasImage && input.text.trim().isEmpty) {
+      raw = MockAiResponses.defaultPhotoQaJson;
+    } else {
+      raw = MockAiResponses
+          .defaultQaSamples[turn % MockAiResponses.defaultQaSamples.length];
+    }
     return AiResponseParser.parseQa(raw);
   }
 
@@ -162,7 +241,11 @@ class MockAiClient implements AiClient {
     if (latency > Duration.zero) {
       await Future<void>.delayed(latency);
     }
-    return AiResponseParser.parsePlan(_resolvedResponses.plan);
+    final MockAiResponses? fixed = responses;
+    final String raw = fixed != null
+        ? fixed.plan
+        : MockAiResponses.buildDefaultPlanJson(variant: _planTurns++);
+    return AiResponseParser.parsePlan(raw);
   }
 
   @override

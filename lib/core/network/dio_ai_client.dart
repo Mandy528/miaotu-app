@@ -195,11 +195,12 @@ class DioAiClient implements AiClient, AiConnectionTester {
       if (jsonMode) 'response_format': <String, Object?>{'type': 'json_object'},
     };
     final Duration effective = timeout ?? requestTimeout;
+    final String url = _endpoint(config.baseUrl);
 
     for (int attempt = 0; ; attempt++) {
       try {
         final Response<Object?> response = await dio.post<Object?>(
-          _endpoint(config.baseUrl),
+          url,
           data: body,
           options: Options(
             headers: <String, Object?>{
@@ -215,7 +216,13 @@ class DioAiClient implements AiClient, AiConnectionTester {
         return _extractContent(response.data);
       } on DioException catch (error) {
         final AiRequestException failure = _mapError(error);
-        _logFailure(failure, config: config, response: error.response);
+        _logFailure(
+          failure,
+          config: config,
+          url: url,
+          model: model,
+          response: error.response,
+        );
         final bool retryable =
             failure.kind == AiFailureKind.rateLimited ||
             failure.kind == AiFailureKind.serverError;
@@ -225,17 +232,19 @@ class DioAiClient implements AiClient, AiConnectionTester {
         await Future<void>.delayed(retryDelays[attempt]);
       } on AiRequestException catch (failure) {
         // 2xx 但 body 是业务错误、或内容不合契约：同样留一条可定位的日志。
-        _logFailure(failure, config: config);
+        _logFailure(failure, config: config, url: url, model: model);
         rethrow;
       }
     }
   }
 
-  /// 失败诊断（P1-2）：只打印业务码与文案，绝不打印请求头、请求体或 API Key。
-  /// 响应体只在截断后打印，且先按 Key 脱敏，保证 AC-19 不被破坏。
+  /// 失败诊断（P1-2 / 1.7.0+18）：最终请求地址、模型名、Key 后四位，
+  /// 绝不打印完整 Key、请求头与请求体。
   static void _logFailure(
     AiRequestException failure, {
     required ApiConfig config,
+    required String url,
+    required String model,
     Response<Object?>? response,
   }) {
     final String message = _redact(failure.detail ?? '', config.apiKey);
@@ -248,10 +257,20 @@ class DioAiClient implements AiClient, AiConnectionTester {
         ? _redact(_responseSnippet(response?.data), config.apiKey)
         : '';
     debugPrint(
-      '[AI] 失败 kind=${failure.kind.name} status=${failure.statusCode ?? '-'} '
+      '[AI] 失败 url=$url model=$model keyTail=${_keyTail(config.apiKey)} '
+      'kind=${failure.kind.name} status=${failure.statusCode ?? '-'} '
       'code=${failure.providerCode ?? '-'} message=$message'
       '${snippet.isEmpty ? '' : ' body=$snippet'}',
     );
+  }
+
+  /// 只暴露后四位：够核对是哪把 Key，又不构成泄露。
+  static String _keyTail(String apiKey) {
+    final String key = apiKey.trim();
+    if (key.length <= 4) {
+      return '****';
+    }
+    return '****${key.substring(key.length - 4)}';
   }
 
   /// 非 JSON 响应（如被代理或运营商替换的 HTML）也要能看出来，因此保留截断片段。
@@ -279,12 +298,16 @@ class DioAiClient implements AiClient, AiConnectionTester {
     return text.replaceAll(key, '***');
   }
 
-  /// 服务地址允许带或不带结尾斜杠，接口固定拼接 `/chat/completions`。
+  /// 服务地址允许带或不带结尾斜杠，接口固定拼接 `/chat/completions`；
+  /// 使用者若直接填了完整端点，也不再重复拼接。
   static String _endpoint(String baseUrl) {
     final String trimmed = baseUrl.trim();
     final String withoutSlash = trimmed.endsWith('/')
         ? trimmed.substring(0, trimmed.length - 1)
         : trimmed;
+    if (withoutSlash.endsWith('/chat/completions')) {
+      return withoutSlash;
+    }
     return '$withoutSlash/chat/completions';
   }
 

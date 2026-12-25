@@ -30,12 +30,33 @@ Future<void> _probeAndExpect(
     connectionTester: FakeAiConnectionTester(results: results),
   );
   await tapTab(tester, '我的');
-  await tester.tap(find.byKey(const ValueKey<String>('ai-test-connection')));
+  await tapTestConnection(tester);
   await tester.pump();
   await tester.pump();
   for (final String line in lines) {
     expect(find.text(line), findsOneWidget);
   }
+}
+
+/// 配置卡新增「实际请求地址」一行后变高，点按钮前先等布局稳定并滚到可见（1.7.0+18）。
+Future<void> tapSave(WidgetTester tester) async {
+  final Finder save = find.text('保存配置');
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(save);
+  await tester.pumpAndSettle();
+  await tester.tap(save);
+  await tester.pump();
+  await tester.pump();
+}
+
+Future<void> tapTestConnection(WidgetTester tester) async {
+  final Finder button = find.byKey(const ValueKey<String>('ai-test-connection'));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pump();
+  await tester.pump();
 }
 
 void main() {
@@ -143,7 +164,7 @@ void main() {
     for (int index = 0; index < 3; index++) {
       await tester.enterText(profileField(index), '   ');
     }
-    await tester.tap(find.text('保存配置'));
+    await tapSave(tester);
     await tester.pump();
 
     expect(find.text('请输入服务地址'), findsOneWidget);
@@ -154,7 +175,7 @@ void main() {
     expect(find.text('配置已保存'), findsNothing);
 
     await tester.enterText(profileField(0), baseUrlValue);
-    await tester.tap(find.text('保存配置'));
+    await tapSave(tester);
     await tester.pump();
 
     expect(find.text('请输入服务地址'), findsNothing);
@@ -178,7 +199,7 @@ void main() {
     await tester.enterText(profileField(1), '  $qaModelValue  ');
     await tester.enterText(profileField(2), '  $planModelValue  ');
     await tester.enterText(profileField(3), '  $apiKeyValue  ');
-    await tester.tap(find.text('保存配置'));
+    await tapSave(tester);
     await tester.pump();
     await tester.pump();
 
@@ -200,7 +221,7 @@ void main() {
 
     // Toast 位于底部 Tab 上方。
     await tapTab(tester, '我的');
-    await tester.tap(find.text('保存配置'));
+    await tapSave(tester);
     await tester.pump();
     await tester.pump();
     expect(
@@ -230,7 +251,7 @@ void main() {
     await tester.enterText(profileField(1), qaModelValue);
     await tester.enterText(profileField(2), planModelValue);
     await tester.enterText(profileField(3), apiKeyValue);
-    await tester.tap(find.text('保存配置'));
+    await tapSave(tester);
     await tester.pump();
     await tester.pump();
     expect(find.text('配置已保存'), findsOneWidget);
@@ -275,7 +296,7 @@ void main() {
     await pumpApp(tester, connectionTester: probeTester);
     await tapTab(tester, '我的');
 
-    await tester.tap(find.byKey(const ValueKey<String>('ai-test-connection')));
+    await tapTestConnection(tester);
     await tester.pump();
     await tester.pump();
 
@@ -340,7 +361,7 @@ void main() {
     await pumpApp(tester);
     await tapTab(tester, '我的');
 
-    await tester.tap(find.byKey(const ValueKey<String>('ai-test-connection')));
+    await tapTestConnection(tester);
     await tester.pump();
     await tester.pump();
     expect(find.text('答疑模型 · 连接正常'), findsOneWidget);
@@ -349,7 +370,17 @@ void main() {
     await tester.pump();
     expect(find.text('答疑模型 · 连接正常'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey<String>('ai-test-connection')));
+    // 未保存时不允许测试：提示先保存，不产生新结果。
+    await tapTestConnection(tester);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('请先保存配置'), findsOneWidget);
+    expect(find.text('答疑模型 · 连接正常'), findsNothing);
+
+    await tapSave(tester);
+    await tester.pump();
+    await tester.pump();
+    await tapTestConnection(tester);
     await tester.pump();
     await tester.pump();
     expect(find.text('答疑模型 · 连接正常'), findsOneWidget);
@@ -357,5 +388,120 @@ void main() {
     await tester.enterText(profileField(1), 'glm-4.5-flash');
     await tester.pump();
     expect(find.text('答疑模型 · 连接正常'), findsNothing);
+  });
+
+  testWidgets('1.7.0+18 配置页显示实际请求地址，保存后才切换', (
+    WidgetTester tester,
+  ) async {
+    final FakeConfigStore configStore = FakeConfigStore.configured();
+    await pumpApp(tester, configStore: configStore);
+    await tapTab(tester, '我的');
+
+    expect(
+      find.text('实际请求地址：api.miaotu.test/v1/chat/completions'),
+      findsOneWidget,
+    );
+
+    // 只改表单不保存：实际请求地址仍显示已保存的那份。
+    await tester.enterText(
+      profileField(0),
+      'https://other.example.com/api/v4',
+    );
+    await tester.pump();
+    expect(
+      find.text('实际请求地址：api.miaotu.test/v1/chat/completions'),
+      findsOneWidget,
+    );
+
+    await tapSave(tester);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.text('实际请求地址：other.example.com/api/v4/chat/completions'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('1.7.0+18 服务地址保存前规范化并校验格式', (
+    WidgetTester tester,
+  ) async {
+    final FakeConfigStore configStore = FakeConfigStore();
+    final FakeSecureKeyStore secureKeyStore = FakeSecureKeyStore();
+    await pumpApp(
+      tester,
+      configStore: configStore,
+      secureKeyStore: secureKeyStore,
+    );
+    await tapTab(tester, '我的');
+
+    // 首尾空格、中间空格、零宽字符都要清掉后再保存。
+    await tester.enterText(
+      profileField(0),
+      ' https://api.exa\u200B mple.com/v4 ',
+    );
+    await tapSave(tester);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('服务地址格式不正确'), findsNothing);
+    expect(
+      configStore.values[SharedPreferencesConfigStore.baseUrlKey],
+      'https://api.example.com/v4',
+    );
+    expect(
+      tester.widget<TextField>(profileField(0)).controller!.text,
+      'https://api.example.com/v4',
+    );
+
+    // 非 https 一律不合格。
+    await tester.enterText(profileField(0), 'http://api.example.com/v4');
+    await tapSave(tester);
+    await tester.pump();
+    expect(find.text('服务地址格式不正确'), findsOneWidget);
+    expect(
+      configStore.values[SharedPreferencesConfigStore.baseUrlKey],
+      'https://api.example.com/v4',
+    );
+
+    // 空地址仍提示必填。
+    await tester.enterText(profileField(0), '   ');
+    await tapSave(tester);
+    await tester.pump();
+    expect(find.text('请输入服务地址'), findsOneWidget);
+  });
+
+  testWidgets('1.7.0+18 恢复默认地址只回填表单，保存后生效', (
+    WidgetTester tester,
+  ) async {
+    final FakeConfigStore configStore = FakeConfigStore.configured();
+    await pumpApp(tester, configStore: configStore);
+    await tapTab(tester, '我的');
+
+    await tester.tap(find.text('恢复默认地址'));
+    await tester.pump();
+
+    expect(
+      tester.widget<TextField>(profileField(0)).controller!.text,
+      ApiConfig.defaultBaseUrl,
+    );
+    // 未保存：实际请求地址仍是已保存的那份。
+    expect(
+      find.text('实际请求地址：api.miaotu.test/v1/chat/completions'),
+      findsOneWidget,
+    );
+
+    await tapSave(tester);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.text(
+        '实际请求地址：open.bigmodel.cn/api/paas/v4/chat/completions',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      configStore.values[SharedPreferencesConfigStore.baseUrlKey],
+      ApiConfig.defaultBaseUrl,
+    );
   });
 }

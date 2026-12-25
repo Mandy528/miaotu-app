@@ -34,6 +34,37 @@ class ApiConfig {
   /// Key 为空即演示模式：不发真实请求，改用内置演示样本（SPEC M11 2.3）。
   bool get isDemo => apiKey.trim().isEmpty;
 
+  /// 零宽字符与所有空白：复制粘贴常见 BOM、ZWSP、不可见换行，一律在保存前清掉。
+  static final RegExp _invisible = RegExp(r'[\s\u200B-\u200D\u2060\uFEFF]');
+
+  /// 地址格式：只接受 https，且不允许空白（1.7.0+18）。
+  static final RegExp _baseUrlPattern = RegExp(r'^https://[^\s]+$');
+
+  /// 服务地址规范化：去掉首尾与**中间**空白、零宽字符。
+  /// 保存、展示与请求共用这一份结果，避免「看到的」和「发出去的」不一致。
+  static String normalizeEndpoint(String raw) {
+    return raw.replaceAll(_invisible, '');
+  }
+
+  static bool isValidBaseUrl(String value) {
+    return _baseUrlPattern.hasMatch(value);
+  }
+
+  /// 实际请求地址，只保留 host + path（不带协议、查询与片段），供配置页截图核对。
+  String get requestEndpoint {
+    final Uri? uri = Uri.tryParse(baseUrl.trim());
+    if (uri == null || uri.host.isEmpty) {
+      return '';
+    }
+    final String path = uri.path.endsWith('/')
+        ? uri.path.substring(0, uri.path.length - 1)
+        : uri.path;
+    final String endpoint = path.endsWith('/chat/completions')
+        ? path
+        : '$path/chat/completions';
+    return '${uri.host}$endpoint';
+  }
+
   ApiConfig trimmed() => ApiConfig(
     baseUrl: baseUrl.trim(),
     qaModel: qaModel.trim(),

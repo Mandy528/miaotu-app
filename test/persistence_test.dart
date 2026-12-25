@@ -129,18 +129,13 @@ void main() {
       secureKeyStore: secureKeyStore,
     );
 
-    // 1) AI 配置：四行保存到本地（Key 非空即走真实调用）。
-    await tapTab(tester, '我的');
+    // 1) AI 配置：四行在离开 P-16 时保存（Key 非空即走真实调用）。
+    await openAiConfigPage(tester);
     await tester.enterText(profileField(0), baseUrl);
     await tester.enterText(profileField(1), model);
     await tester.enterText(profileField(2), 'glm-4.5-flash');
     await tester.enterText(profileField(3), apiKey);
-    await tester.tap(find.text('保存配置'));
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('配置已保存'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
+    await leaveAiConfigPage(tester);
 
     // 2) 造计划并采纳（默认 Mock 计划含今天两条任务）。
     await tapTab(tester, '计划');
@@ -244,8 +239,8 @@ void main() {
     await tester.tap(find.byIcon(LucideIcons.arrowLeft));
     await tester.pumpAndSettle();
 
-    // AI 配置：四行恢复，Key 仍为掩码。
-    await tapTab(tester, '我的');
+    // AI 配置：四行恢复，Key 仍为掩码（P-16 二级页）。
+    await openAiConfigPage(tester);
     expect(tester.widget<TextField>(profileField(0)).controller!.text, baseUrl);
     expect(tester.widget<TextField>(profileField(1)).controller!.text, model);
     expect(

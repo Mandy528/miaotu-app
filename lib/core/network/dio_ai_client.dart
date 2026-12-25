@@ -298,17 +298,10 @@ class DioAiClient implements AiClient, AiConnectionTester {
     return text.replaceAll(key, '***');
   }
 
-  /// 服务地址允许带或不带结尾斜杠，接口固定拼接 `/chat/completions`；
-  /// 使用者若直接填了完整端点，也不再重复拼接。
+  /// 请求地址与 P-16 的「实际请求」只读行共用同一拼接：去重复斜杠、
+  /// 已含 `/chat/completions` 时不重复拼接（SPEC AC-22）。
   static String _endpoint(String baseUrl) {
-    final String trimmed = baseUrl.trim();
-    final String withoutSlash = trimmed.endsWith('/')
-        ? trimmed.substring(0, trimmed.length - 1)
-        : trimmed;
-    if (withoutSlash.endsWith('/chat/completions')) {
-      return withoutSlash;
-    }
-    return '$withoutSlash/chat/completions';
+    return ApiConfig.requestUrlFor(baseUrl);
   }
 
   static Map<String, Object?> _system(String content) =>

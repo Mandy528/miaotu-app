@@ -183,11 +183,9 @@ void main() {
     await openQa(tester);
     expect(find.byType(AppDemoBanner), findsOneWidget);
 
-    await tapTab(tester, '我的');
+    await openAiConfigPage(tester);
     await tester.enterText(profileField(3), 'sk-miaotu-test');
-    await tester.tap(find.text('保存配置'));
-    await tester.pump();
-    await tester.pump();
+    await leaveAiConfigPage(tester);
 
     await tapTab(tester, '答疑');
     expect(find.byType(AppDemoBanner), findsNothing);

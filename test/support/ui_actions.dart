@@ -29,8 +29,32 @@ Color tabIconColor(WidgetTester tester, String label) {
   return icon.color!;
 }
 
-/// 定位「我的」页四个输入框（服务地址 / 答疑模型 / 计划模型 / API Key）。
+/// 定位「AI 配置」页四个输入框（服务地址 / 答疑模型 / 计划模型 / API Key）。
 Finder profileField(int index) => find.byType(TextField).at(index);
+
+/// P-13「我的」→ P-16「AI 配置」（DESIGN 6.22：P-13 只放入口列表项）。
+Future<void> openAiConfigPage(WidgetTester tester) async {
+  await tapTab(tester, '我的');
+  await tester.tap(find.byKey(const ValueKey<String>('profile-ai-config')));
+  await tester.pumpAndSettle();
+}
+
+/// 离开 P-16 即保存：点顶部返回，回到「我的」（SPEC M11 2.7）。
+Future<void> leaveAiConfigPage(WidgetTester tester) async {
+  await tester.tap(find.bySemanticsLabel('返回'));
+  await tester.pumpAndSettle();
+}
+
+/// P-16「测试连接」：先按同一套规则保存，再从存储读配置发请求。
+Future<void> tapTestConnection(WidgetTester tester) async {
+  final Finder button = find.byKey(const ValueKey<String>('ai-test-connection'));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pump();
+  await tester.pump();
+}
 
 /// 输入框当前实际渲染出来的文字：API Key 之类掩码字段要用它断言，
 /// [TextEditingController.text] 里始终是明文（SPEC M11 2.7）。

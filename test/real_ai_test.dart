@@ -629,30 +629,27 @@ void main() {
       expect(ApiConfig.isValidBaseUrl(''), isFalse);
     });
 
-    test('实际请求地址只保留 host + path，且不重复拼接', () {
-      const ApiConfig withSlash = ApiConfig(
-        baseUrl: 'https://open.bigmodel.cn/api/paas/v4/',
-        qaModel: 'a',
-        planModel: 'b',
-        apiKey: '',
+    test('实际请求地址保留完整 URL，尾斜杠归一且不重复拼接（AC-22）', () {
+      expect(
+        ApiConfig.requestUrlFor('https://open.bigmodel.cn/api/paas/v4/'),
+        'https://open.bigmodel.cn/api/paas/v4/chat/completions',
       );
       expect(
-        withSlash.requestEndpoint,
-        'open.bigmodel.cn/api/paas/v4/chat/completions',
-      );
-
-      const ApiConfig fullEndpoint = ApiConfig(
-        baseUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-        qaModel: 'a',
-        planModel: 'b',
-        apiKey: '',
+        ApiConfig.requestUrlFor('https://open.bigmodel.cn/api/paas/v4'),
+        'https://open.bigmodel.cn/api/paas/v4/chat/completions',
       );
       expect(
-        fullEndpoint.requestEndpoint,
-        'open.bigmodel.cn/api/paas/v4/chat/completions',
+        ApiConfig.requestUrlFor(
+          'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+        ),
+        'https://open.bigmodel.cn/api/paas/v4/chat/completions',
       );
-
-      expect(const ApiConfig.empty().requestEndpoint, '');
+      expect(
+        ApiConfig.requestUrlFor('https://open.bigmodel.cn//api/paas/v4//'),
+        'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+      );
+      expect(ApiConfig.requestUrlFor(''), '');
+      expect(const ApiConfig.empty().requestUrl, '');
     });
 
     test('地址已含 /chat/completions 时请求不再重复拼接', () async {
@@ -878,11 +875,9 @@ void main() {
         findsOneWidget,
       );
 
-      await tapTab(tester, '我的');
+      await openAiConfigPage(tester);
       await tester.enterText(profileField(3), 'sk-widget-key');
-      await tester.tap(find.text('保存配置'));
-      await tester.pump();
-      await tester.pump();
+      await leaveAiConfigPage(tester);
 
       await tapTab(tester, '答疑');
       expect(find.byType(AppDemoBanner), findsNothing);
@@ -1007,11 +1002,11 @@ void main() {
       }))!;
       expect(leaks, isEmpty);
 
-      // 「去配置」跳到「我的 · AI 配置」。
+      // 「去配置」直接进 P-16「AI 配置」（DESIGN 6.22）。
       await tester.tap(find.text('去配置'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
       expect(find.text('AI 配置'), findsOneWidget);
+      expect(find.text('恢复默认'), findsOneWidget);
     });
   });
 }

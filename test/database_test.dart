@@ -58,14 +58,13 @@ void main() {
   ) async {
     final AppDependencies dependencies = await pumpApp(tester);
 
-    // 先走一轮导航与保存配置，确认这些路径不会写业务表。
-    await tapTab(tester, '我的');
+    // 先走一轮导航与保存配置（离开 P-16 即保存），确认这些路径不会写业务表。
+    await openAiConfigPage(tester);
     await tester.enterText(profileField(0), 'https://api.example.com/v1');
     await tester.enterText(profileField(1), 'miaotu-test-qa-model');
     await tester.enterText(profileField(2), 'miaotu-test-plan-model');
     await tester.enterText(profileField(3), 'sk-local-secret');
-    await tester.tap(find.text('保存配置'));
-    await tester.pump();
+    await leaveAiConfigPage(tester);
     await tapTab(tester, '计划');
     await tapTab(tester, '首页');
 

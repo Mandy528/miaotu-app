@@ -33,18 +33,10 @@ final class AiConfigSaved extends AiConfigSaveState {
 
 @immutable
 class AiConfigState {
-  const AiConfigState({
-    required this.config,
-    required this.saveState,
-    required this.savedConfig,
-  });
+  const AiConfigState({required this.config, required this.saveState});
 
   final ApiConfig config;
   final AiConfigSaveState saveState;
-
-  /// 当前已保存的配置：测试连接与「实际请求地址」都以它为准，
-  /// 保证和答疑 / 计划 / 方向读到的存储值完全一致（1.7.0+18 第 2 条）。
-  final ApiConfig savedConfig;
 
   Map<AiConfigField, String> get fieldErrors {
     final AiConfigSaveState current = saveState;
@@ -53,7 +45,7 @@ class AiConfigState {
         : const <AiConfigField, String>{};
   }
 
-  /// 表单值规范化后的结果：保存与测试都走它，避免空白与零宽字符造成差异。
+  /// 表单值规范化后的结果：保存与测试连接都走它，避免空白与零宽字符造成差异。
   ApiConfig get normalizedDraft => config.copyWith(
     baseUrl: ApiConfig.normalizeEndpoint(config.baseUrl),
     qaModel: config.qaModel.trim(),
@@ -61,8 +53,8 @@ class AiConfigState {
     apiKey: config.apiKey.trim(),
   );
 
-  /// 表单与已保存配置是否不一致：不一致时不允许测试连接。
-  bool get hasUnsavedChanges => normalizedDraft != savedConfig;
+  /// 三格均为默认值时「恢复默认」置灰不可点；与 API Key 无关（SPEC AC-23）。
+  bool get isAllDefaults => config.isAllDefaults;
 }
 
 class AiConfigController extends Notifier<AiConfigState> {
@@ -71,7 +63,6 @@ class AiConfigController extends Notifier<AiConfigState> {
     final AppDependencies dependencies = ref.watch(appDependenciesProvider);
     return AiConfigState(
       config: dependencies.initialConfig,
-      savedConfig: dependencies.initialConfig,
       saveState: const AiConfigDraft(),
     );
   }
@@ -83,16 +74,23 @@ class AiConfigController extends Notifier<AiConfigState> {
     }
     state = AiConfigState(
       config: _withValue(config, field, value),
-      savedConfig: state.savedConfig,
       saveState: const AiConfigDraft(),
     );
   }
 
-  /// 「恢复默认地址」：只改表单，点保存后才写入存储。
-  void restoreDefaultBaseUrl() {
-    edit(AiConfigField.baseUrl, ApiConfig.defaultBaseUrl);
+  /// 「恢复默认」：只重置服务地址、答疑模型、计划模型三格，绝不动 API Key（SPEC AC-23）。
+  void restoreDefaults() {
+    state = AiConfigState(
+      config: state.config.copyWith(
+        baseUrl: ApiConfig.defaultBaseUrl,
+        qaModel: ApiConfig.defaultQaModel,
+        planModel: ApiConfig.defaultPlanModel,
+      ),
+      saveState: const AiConfigDraft(),
+    );
   }
 
+  /// 保存时机：离开 P-16 即保存，以及点「测试连接」前先保存（SPEC M11 2.7）。
   /// 返回是否保存成功；失败时状态为 [AiConfigInvalid]，不写入任何存储。
   /// 地址保存前先规范化为去空白、去零宽字符的形式，并校验 `^https://[^\s]+$`。
   /// API Key 允许为空：清空即回到演示模式（SPEC M11 2.3）。
@@ -107,11 +105,7 @@ class AiConfigController extends Notifier<AiConfigState> {
       if (draft.planModel.isEmpty) AiConfigField.planModel: '请输入计划模型',
     };
     if (errors.isNotEmpty) {
-      state = AiConfigState(
-        config: draft,
-        savedConfig: state.savedConfig,
-        saveState: AiConfigInvalid(errors),
-      );
+      state = AiConfigState(config: draft, saveState: AiConfigInvalid(errors));
       return false;
     }
 
@@ -121,11 +115,7 @@ class AiConfigController extends Notifier<AiConfigState> {
     await dependencies.configStore.writePlanModel(draft.planModel);
     await dependencies.secureKeyStore.writeApiKey(draft.apiKey);
 
-    state = AiConfigState(
-      config: draft,
-      savedConfig: draft,
-      saveState: const AiConfigSaved(),
-    );
+    state = AiConfigState(config: draft, saveState: const AiConfigSaved());
     return true;
   }
 

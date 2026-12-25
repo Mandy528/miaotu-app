@@ -197,6 +197,9 @@ void main() {
       await tapTab(tester, '我的');
       expect(find.text('AI 配置'), findsOneWidget);
       await expectNoLayoutError(tester, '我的');
+      await openAiConfigPage(tester);
+      await expectNoLayoutError(tester, 'AI 配置');
+      await leaveAiConfigPage(tester);
     });
   }
 }

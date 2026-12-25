@@ -10,6 +10,7 @@ import '../features/plan/presentation/plan_generating_page.dart';
 import '../features/plan/presentation/plan_input_page.dart';
 import '../features/plan/presentation/plan_page.dart';
 import '../features/plan/presentation/plan_preview_page.dart';
+import '../features/profile/presentation/ai_config_page.dart';
 import '../features/profile/presentation/profile_page.dart';
 import '../features/qa/presentation/qa_page.dart';
 import '../features/wrong_book/presentation/question_detail_page.dart';
@@ -96,6 +97,12 @@ GoRouter createAppRouter({GlobalKey<NavigatorState>? rootNavigatorKey}) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/profile/ai-config',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            appPage(const AiConfigPage()),
       ),
       GoRoute(
         path: '/plan/generating',

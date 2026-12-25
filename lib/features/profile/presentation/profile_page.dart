@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../app/app_dependencies.dart';
+import '../../../app/providers.dart';
 import '../../../core/network/ai_failure.dart';
 import '../../../core/storage/api_config.dart';
+import '../../../core/storage/config_store.dart';
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_ip_image.dart';
 import '../../../core/ui/app_motion.dart';
@@ -114,14 +117,23 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     ref.read(aiConnectionTestProvider.notifier).clear();
   }
 
-  /// 测试连接只用**已保存**的配置，和答疑 / 计划 / 方向读同一份（1.7.0+18 第 2 条）。
+  /// 测试连接与答疑 / 计划 / 方向走同一条读取路径：直接读存储里的当前配置，
+  /// 不用表单值、也不用启动时的旧值（1.7.0+18 第 2 条）。
   Future<void> _testConnection() async {
     final AiConfigState state = ref.read(aiConfigControllerProvider);
     if (state.hasUnsavedChanges) {
       ref.read(toastControllerProvider.notifier).show('请先保存配置');
       return;
     }
-    await ref.read(aiConnectionTestProvider.notifier).run(state.savedConfig);
+    final AppDependencies dependencies = ref.read(appDependenciesProvider);
+    final ApiConfig saved = await readApiConfig(
+      dependencies.configStore,
+      dependencies.secureKeyStore,
+    );
+    if (!mounted) {
+      return;
+    }
+    await ref.read(aiConnectionTestProvider.notifier).run(saved);
   }
 
   @override

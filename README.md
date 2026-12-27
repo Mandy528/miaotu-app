@@ -119,9 +119,3 @@ showcase/           # 免安装交互原型、功能流程图、README 截图
 | 1.7.0 | M11 | 真实 AI 接入（dio + 按 Key 装配 + 失败归一 + 诊断日志） |
 
 > 完整的功能范围、合并提交、标签、测试机型与验收结论见仓库 `docs` 分支的 [`docs/版本记录.md`](https://github.com/Mandy528/miaotu-app/tree/docs/docs) 与 Git Tags。
-
-## 作者
-
-Mandy528 · GitHub：[@Mandy528](https://github.com/Mandy528)
-
-> 面试联系信息（姓名 / 邮箱 / 简历链接）可在此补充。

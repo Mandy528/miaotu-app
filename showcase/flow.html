@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:"Microsoft YaHei","PingFang SC",sans-serif;}
+  body{width:1680px;height:1040px;background:#FFFFFF;color:#1F2328;}
+  .canvas{width:1680px;height:1040px;padding:44px 56px;position:relative;}
+  h1{font-size:34px;font-weight:700;}
+  .sub{font-size:17px;color:#5C6672;margin-top:8px;}
+  .layer-label{position:absolute;left:0;font-size:14px;color:#98A2AE;writing-mode:vertical-rl;letter-spacing:4px;}
+  .row{display:flex;gap:22px;align-items:stretch;}
+  .card{background:#fff;border:1px solid #ECEEF1;border-radius:14px;box-shadow:0 2px 8px rgba(31,35,40,.06);padding:14px 18px;}
+  .entry{width:250px;height:86px;display:flex;flex-direction:column;justify-content:center;}
+  .entry b{font-size:19px;font-weight:600;}
+  .entry span{font-size:13.5px;color:#5C6672;margin-top:5px;}
+  .arrow-down{width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:15px solid #5F7FA8;margin:6px auto;}
+  .arrow-r{color:#5F7FA8;font-size:30px;align-self:center;}
+  .engine{margin-top:8px;background:linear-gradient(135deg,#E7EFF8,#EDF2F9);border:1.5px solid #A8C0DC;border-radius:18px;padding:20px 28px;display:flex;align-items:center;justify-content:space-between;}
+  .engine .t b{font-size:23px;}
+  .engine .t p{font-size:14.5px;color:#5C6672;margin-top:6px;line-height:1.6;}
+  .engine .badges{display:flex;gap:10px;}
+  .badge{background:#fff;border-radius:10px;padding:10px 14px;font-size:13.5px;color:#5F7FA8;font-weight:600;box-shadow:0 2px 6px rgba(31,35,40,.08);}
+  .branches{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:26px;margin-top:26px;}
+  .branch{border-radius:18px;padding:18px 18px 20px;}
+  .b-qa{background:#F4F7FB;} .b-plan{background:#EDF2F9;} .b-dir{background:#F7F8FA;}
+  .b-title{font-size:18px;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:9px;}
+  .dot{width:12px;height:12px;border-radius:50%;background:#5F7FA8;}
+  .step{background:#fff;border-radius:12px;padding:12px 15px;font-size:15px;line-height:1.45;box-shadow:0 1px 4px rgba(31,35,40,.06);margin-bottom:9px;position:relative;}
+  .step .n{display:inline-block;width:21px;height:21px;border-radius:50%;background:#A8C0DC;color:#1F2328;font-size:12.5px;font-weight:700;text-align:center;line-height:21px;margin-right:8px;}
+  .step small{display:block;color:#98A2AE;font-size:12.5px;margin-top:4px;padding-left:29px;}
+  .loop{font-size:13px;color:#5F7FA8;font-weight:600;text-align:center;margin-top:4px;}
+  .foot{position:absolute;left:56px;right:56px;bottom:30px;background:#1F2328;color:#fff;border-radius:14px;padding:16px 26px;display:flex;align-items:center;justify-content:space-between;}
+  .foot b{font-size:17px;}
+  .foot span{font-size:13.5px;color:#C7CDD6;}
+  .failnote{font-size:12.5px;color:#C25B52;margin-top:6px;}
+</style>
+</head>
+<body>
+<div class="canvas">
+  <h1>喵途 · 核心使用流程与数据闭环</h1>
+  <div class="sub">一个 Flutter 学习助手：四类输入 → 真实 AI 结构化输出 → 答疑沉淀 / 计划执行 / 方向转化，全部数据留在本机</div>
+
+  <div style="margin-top:26px" class="row">
+    <div class="card entry"><b>文字提问</b><span>任意学科问题，多轮追问带上下文</span></div>
+    <div class="card entry"><b>拍照 / 相册搜题</b><span>多模态识别题目，不接独立 OCR</span></div>
+    <div class="card entry"><b>方向咨询</b><span>考研 / 考公 / 就业方向选择</span></div>
+    <div class="card entry"><b>考试内容 + 周期</b><span>1–180 天区间，默认 30 天</span></div>
+  </div>
+  <div class="arrow-down"></div>
+
+  <div class="engine">
+    <div class="t">
+      <b>AI 服务层 · 智谱 GLM（OpenAI 兼容协议，可换 provider）</b>
+      <p>请求强制关闭 thinking、结构化 JSON 契约（答疑六字段 / 计划阶段任务 / 方向四段）；图片压缩后 base64 上传；Key 加密存储于本机</p>
+      <div class="failnote">失败分流：401 Key 无效 · 404 模型/地址错误 · 429 退避重试 · 超时 90s · 断网入离线队列自动重发 · 解析失败不兜底</div>
+    </div>
+    <div class="badges">
+      <div class="badge">实际请求地址可见</div>
+      <div class="badge">一键恢复默认</div>
+      <div class="badge">测试连接</div>
+    </div>
+  </div>
+
+  <div class="branches">
+    <div class="branch b-qa">
+      <div class="b-title"><span class="dot"></span>主线 A · AI 答疑 → 错题库</div>
+      <div class="step"><span class="n">1</span>五要素回答卡<small>答案 / 知识点 / 相似例题 / 易错点 / 题干回显</small></div>
+      <div class="step"><span class="n">2</span>一键「录入错题库」<small>选已有分类或新建分类</small></div>
+      <div class="step"><span class="n">3</span>分类 → 题目列表 → 详情</div>
+      <div class="step"><span class="n">4</span>复习与整理<small>还没记住 / 记住了；标记已掌握；长按移动删除</small></div>
+    </div>
+
+    <div class="branch b-plan">
+      <div class="b-title"><span class="dot"></span>主线 B · 计划生成 → 每日执行</div>
+      <div class="step"><span class="n">1</span>AI 生成阶段化计划<small>阶段名称 + 日期 + 每日任务，内容随考试变化</small></div>
+      <div class="step"><span class="n">2</span>预览编辑后采纳<small>改标题/日期；覆盖旧计划需二次确认，单事务替换</small></div>
+      <div class="step"><span class="n">3</span>首页出现「今日任务」</div>
+      <div class="step"><span class="n">4</span>三态打卡<small>完成 / 部分完成 / 未完成，即时刷新进度</small></div>
+      <div class="step"><span class="n">5</span>打卡记录与补卡<small>按日期分组，可改历史状态，累计进度重算</small></div>
+      <div class="loop">↻ 按完成情况自动重排 · 手动增删改 / 改期（已打卡锁定）</div>
+    </div>
+
+    <div class="branch b-dir">
+      <div class="b-title"><span class="dot"></span>主线 C · 方向咨询 → 计划</div>
+      <div class="step"><span class="n">1</span>对话式咨询<small>复用答疑会话与多轮上下文</small></div>
+      <div class="step"><span class="n">2</span>固定四段回答<small>一句话结论 / 准备路径 / 关键节点 / 常见误区</small></div>
+      <div class="step"><span class="n">3</span>「用它生成计划」<small>结论与路径自动预填到需求输入，进入主线 B</small></div>
+      <div class="step" style="margin-top:14px;background:#EDF2F9;border:1px dashed #A8C0DC">
+        <b style="font-size:14.5px">沉淀支线</b><br>笔记整理：问答可生成笔记，搜索命中高亮，分类管理
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <b>本地数据层（SQLite）</b>
+    <span>categories · wrong_questions · plans · plan_tasks · checkin_records · notes · pending_submissions　|　纯本地、无账号、无服务端；事务保证一致性，重启不丢失</span>
+  </div>
+</div>
+</body>
+</html>
